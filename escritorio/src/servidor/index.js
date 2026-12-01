@@ -139,6 +139,14 @@ async function crearServidor({ app, dirServidor, pedirDatosNegocio, avisar = () 
   // Licencia: identificador de ESTA computadora (liga el código de activación) y marcas de la prueba de 15 días.
   process.env.COMPOINT_ID_EQUIPO = idDeEquipo({ obtenerPropio: () => cfg.id_equipo, guardarPropio: (id) => guardarCfg({ id_equipo: id }) });
   process.env.COMPOINT_MARCAS = JSON.stringify(rutasMarcas());
+  // Código de rescate (backend/utils/rescate.js): este servidor no tiene el token de la licencia, así que le
+  // pregunta a SU nube si el código es bueno. La dirección y la clave se leen al momento (pueden cambiar si se
+  // vincula o desvincula la nube).
+  global.compointNubeDelLocal = () => {
+    const s = cfg.sync || {};
+    if (!s.api || !s.clave_cifrada) return null;
+    try { const clave = descifrar(s.clave_cifrada); return clave ? { api: s.api, clave } : null; } catch (e) { return null; }
+  };
   const nubeActual = () => { const n = cfg.nube || {}; let secreto = ''; try { secreto = n.api_secret_cifrado ? descifrar(n.api_secret_cifrado) : (n.api_secret || ''); } catch (e) { secreto = ''; } return { cloud_name: n.cloud_name || '', api_key: n.api_key || '', api_secret: secreto }; };
   const nube = nubeActual();
   if (nube.cloud_name) { process.env.CLOUDINARY_CLOUD_NAME = nube.cloud_name; process.env.CLOUDINARY_API_KEY = nube.api_key || ''; process.env.CLOUDINARY_API_SECRET = nube.api_secret || ''; }

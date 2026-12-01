@@ -2,3 +2,4 @@
 - En Caja Avanzada también está Pedidos por preparar, para los negocios que no usan Mostrador.
 - Caja Avanzada: las teclas F5 a F11 e INS ya funcionan aunque el cursor esté en la barra de código, y F5 ya no recarga la página. Esc cierra las ventanitas de escribir.
 - Reportes y ventas de hoy: cada día va de medianoche a medianoche. Antes las ventas después de las 6 pm salían en el día siguiente.
+- ¿Olvidaste tu contraseña? El usuario Jefe general ya la puede recuperar por correo igual que el dueño, y si no tienes correo, Compoint te manda un código de rescate por WhatsApp.

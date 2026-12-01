@@ -7,6 +7,7 @@ const pool = require('../db');
 const { verificarToken, firmarSesion: firmarSesionBase } = require('../middleware/auth');
 const { registrarBitacora } = require('../utils/bitacora');
 const recuperacion = require('../utils/recuperacion');
+const rescate = require('../utils/rescate');
 const licencia = require('../utils/licencia');
 
 // Máximo 8 intentos de login por IP cada 15 minutos. Suficiente para que una
@@ -222,6 +223,10 @@ const limitadorCodigo = rateLimit({
 });
 
 const ERROR_CODIGO = 'El código no es correcto o ya venció. Pide uno nuevo.';
+// Quién es «dueño» para recuperar su contraseña: el dueño de la sucursal y el «Jefe general» (dueño de todas).
+// Antes solo contaba 'dueno' y un negocio cuyo usuario principal es Jefe general no tenía forma de recuperarla.
+const ROLES_DUENO = "('dueno','jefe_general')";
+const esRolDueno = (rol) => rol === 'dueno' || rol === 'jefe_general';
 
 router.post('/recuperar/solicitar', limitadorPedirCodigo, async (req, res) => {
   try {
@@ -229,7 +234,7 @@ router.post('/recuperar/solicitar', limitadorPedirCodigo, async (req, res) => {
     if (!usuario || usuario.length > 50) return res.status(400).json({ error: 'Escribe tu usuario' });
 
     const r = await pool.query(
-      `SELECT id, nombre, correo FROM usuarios WHERE usuario = $1 AND rol = 'dueno' AND activo = true AND eliminado_en IS NULL`, [usuario]);
+      `SELECT id, nombre, correo FROM usuarios WHERE usuario = $1 AND rol IN ${ROLES_DUENO} AND activo = true AND eliminado_en IS NULL`, [usuario]);
     const u = r.rows[0];
     // La respuesta es SIEMPRE la misma (exista o no el usuario, sea o no dueño, tenga o no correo, o si ya se le
     // mandó uno hace un momento): así nadie puede averiguar qué usuarios son dueños probando nombres.
@@ -272,7 +277,7 @@ router.post('/recuperar/solicitar', limitadorPedirCodigo, async (req, res) => {
 // Devuelve { fila, usuario } si es correcto, o null.
 async function comprobarCodigo(usuario, codigo) {
   const u = (await pool.query(
-    `SELECT id FROM usuarios WHERE usuario = $1 AND rol = 'dueno' AND activo = true AND eliminado_en IS NULL`, [usuario])).rows[0];
+    `SELECT id FROM usuarios WHERE usuario = $1 AND rol IN ${ROLES_DUENO} AND activo = true AND eliminado_en IS NULL`, [usuario])).rows[0];
   if (!u || !/^\d{6}$/.test(String(codigo || '').trim())) return null;
   const fila = (await pool.query(
     `SELECT * FROM recuperacion_codigos WHERE usuario_id = $1 AND usado = false AND expira_en > NOW()
@@ -325,8 +330,38 @@ router.post('/recuperar/restablecer', limitadorCodigo, async (req, res) => {
   }
 });
 
-// Correo para recuperar la contraseña: SOLO el dueño lo tiene (pide la contraseña actual para cambiarlo).
-const soloDueno = (req, res, next) => (req.usuario && req.usuario.rol === 'dueno')
+// Código de rescate (utils/rescate.js): el dueño o Jefe general que olvidó su contraseña y no tiene correo
+// guardado pide a Compoint un código por WhatsApp, lo pega aquí y pone su contraseña nueva.
+router.post('/rescate/restablecer', limitadorCodigo, async (req, res) => {
+  try {
+    const usuario = String((req.body && req.body.usuario) || '').trim();
+    const codigo = String((req.body && req.body.codigo) || '');
+    const nueva = String((req.body && req.body.password_nueva) || '');
+    if (!usuario || usuario.length > 50) return res.status(400).json({ error: 'Escribe tu usuario' });
+    if (!codigo.trim() || codigo.length > 80) return res.status(400).json({ error: 'Pega el código de rescate que te mandó Compoint' });
+    if (nueva.length < 6) return res.status(400).json({ error: 'La contraseña nueva debe tener al menos 6 caracteres' });
+    if (nueva.length > 100) return res.status(400).json({ error: 'La contraseña es demasiado larga' });
+
+    const u = (await pool.query(
+      `SELECT id FROM usuarios WHERE usuario = $1 AND rol IN ${ROLES_DUENO} AND activo = true AND eliminado_en IS NULL`, [usuario])).rows[0];
+    // El código se revisa (y se gasta) solo si el usuario es el dueño: así uno equivocado no se desperdicia.
+    if (!u) return res.status(400).json({ error: rescate.ERROR_CODIGO });
+    const v = await rescate.validar(pool, usuario, codigo);
+    if (!v.ok) return res.status(v.status || 400).json({ error: v.error });
+
+    const hash = await bcrypt.hash(nueva, 10);
+    await pool.query('UPDATE usuarios SET password_hash = $1, token_version = COALESCE(token_version, 0) + 1 WHERE id = $2', [hash, u.id]);
+    require('../middleware/auth')._limpiarMemoriaActivos();
+    await registrarBitacora(pool, { usuario_id: u.id, accion: 'rescate_password', modulo: 'usuarios', referencia_id: u.id });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Código de rescate:', err.message);
+    res.status(500).json({ error: 'No se pudo cambiar la contraseña. Intenta de nuevo.' });
+  }
+});
+
+// Correo para recuperar la contraseña: SOLO el dueño (o Jefe general) lo tiene (pide la contraseña actual para cambiarlo).
+const soloDueno = (req, res, next) => (req.usuario && esRolDueno(req.usuario.rol))
   ? next()
   : res.status(403).json({ error: 'Solo el dueño puede recuperar su contraseña por correo. Si olvidaste la tuya, pídele al dueño que te la cambie en Equipo.' });
 

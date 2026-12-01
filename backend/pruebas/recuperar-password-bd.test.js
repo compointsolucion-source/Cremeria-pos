@@ -322,3 +322,142 @@ test('mi correo: el dueño guarda el suyo con su contraseña actual; los demás 
   assert.equal((await api('cajera', 'GET', '/api/auth/mi-correo')).status, 403, 'un empleado no');
   assert.equal((await api('cajera', 'PUT', '/api/auth/mi-correo', { correo: 'x@ejemplo.com', password_actual: 'Clave-Vieja-1' })).status, 403);
 });
+
+// ------------------------------------------------------------------ Jefe general y código de rescate
+// Caso real: un negocio cuyo usuario principal es «Jefe general» (dueño de todas las sucursales) no podía
+// recuperar su contraseña: ni por correo (solo contaba 'dueno') ni guardar su correo. Y si el dueño no tiene
+// correo, Compoint le da un CÓDIGO DE RESCATE (utils/rescate.js) que se genera con el token de su licencia.
+const rescate = require('../utils/rescate');
+const TOKEN = 'ab'.repeat(24); // token de licencia de esta "nube" de prueba (48 hex)
+
+async function crearJefe() {
+  if (U.jefa) return;
+  const hash = await bcrypt.hash('Clave-Jefa-1', 4);
+  const id = (await pool.query(
+    "INSERT INTO usuarios (sucursal_id, nombre, usuario, password_hash, rol, activo) VALUES (NULL, 'Jefa General', 'jefa', $1, 'jefe_general', true) RETURNING id", [hash])).rows[0].id;
+  U.jefa = id;
+  T.jefa = jwt.sign({ id, nombre: 'Jefa General', usuario: 'jefa', rol: 'jefe_general', sucursal_id: null, permisos: {} }, process.env.JWT_SECRET, { expiresIn: '1h' });
+}
+const usarRescate = (usuario, codigo, password_nueva = 'Rescate-Nueva-1') =>
+  api(null, 'POST', '/api/auth/rescate/restablecer', { usuario, codigo, password_nueva });
+
+test('Jefe general: guarda su correo y recupera su contraseña por correo igual que el dueño', async () => {
+  await crearJefe();
+  const g = await api('jefa', 'PUT', '/api/auth/mi-correo', { correo: 'jefa@ejemplo.com', password_actual: 'Clave-Jefa-1' });
+  assert.equal(g.status, 200, JSON.stringify(g.json));
+  const antes = correos.length;
+  await pedir('jefa');
+  assert.equal(correos.length, antes + 1, 'le llegó el código');
+  assert.equal(correos[correos.length - 1].correo, 'jefa@ejemplo.com');
+  const r = await api(null, 'POST', '/api/auth/recuperar/restablecer', { usuario: 'jefa', codigo: ultimoCodigo(), password_nueva: 'Clave-Jefa-2' });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal((await entrar('jefa', 'Clave-Jefa-2')).status, 200, 'entra con la nueva');
+});
+
+test('código de rescate en la nube: cambia la contraseña del dueño una sola vez, solo para ese usuario y antes de que venza', async () => {
+  process.env.COMPOINT_LICENCIA_TOKEN = TOKEN;
+  process.env.COMPOINT_LICENCIA_URL = 'http://127.0.0.1:9/licencia.php'; // por si acaso: nunca a compoint.com.mx
+  try {
+    await crearJefe();
+    // Mal escrito, de otro negocio (otro token), de otro usuario o vencido: no sirve
+    assert.equal((await usarRescate('jefa', 'RES1-NO-SIRVE')).status, 400);
+    assert.equal((await usarRescate('jefa', rescate.generar('cd'.repeat(24), 'jefa'))).status, 400, 'de otro negocio');
+    assert.equal((await usarRescate('jefa', rescate.generar(TOKEN, 'rosa'))).status, 400, 'de otro usuario');
+    assert.equal((await usarRescate('jefa', rescate.generar(TOKEN, 'jefa', { ahora: Date.now() - 2 * 3600 * 1000 }))).status, 400, 'vencido');
+    const cajera = await usarRescate('cajera', rescate.generar(TOKEN, 'cajera'));
+    assert.equal(cajera.status, 400, 'un empleado no usa códigos de rescate');
+    assert.match(cajera.json.error, /no es correcto/, 'y no se le dice por qué (nadie averigua quién es dueño)');
+    const corta = await usarRescate('jefa', rescate.generar(TOKEN, 'jefa'), '123');
+    assert.equal(corta.status, 400, 'contraseña muy corta');
+
+    // El bueno: se puede pegar con minúsculas y espacios
+    const cod = rescate.generar(TOKEN, 'jefa');
+    const ok = await usarRescate('jefa', '  ' + cod.toLowerCase().replace(/-/g, ' ') + ' ');
+    assert.equal(ok.status, 200, JSON.stringify(ok.json));
+    assert.equal((await entrar('jefa', 'Rescate-Nueva-1')).status, 200, 'entra con la nueva');
+    assert.equal((await entrar('jefa', 'Clave-Jefa-2')).status, 401, 'la anterior ya no');
+    assert.equal((await usarRescate('jefa', cod, 'Otra-Clave-9')).status, 400, 'el mismo código no sirve dos veces');
+    const bit = await pool.query("SELECT 1 FROM bitacora WHERE accion = 'rescate_password' AND usuario_id = $1", [U.jefa]);
+    assert.equal(bit.rows.length, 1, 'queda en la bitácora');
+  } finally {
+    delete process.env.COMPOINT_LICENCIA_TOKEN;
+  }
+});
+
+test('código de rescate en la computadora del negocio: le pregunta a su nube y cambia la contraseña aquí', async () => {
+  // "Nube" falsa: contesta como /api/sync/rescate y anota la clave de sincronización que le llegó.
+  const recibidos = [];
+  let modo = 'ok';
+  const nubeSrv = http.createServer((req, res) => {
+    let b = ''; req.on('data', (d) => { b += d; });
+    req.on('end', () => {
+      recibidos.push({ ruta: req.url, clave: req.headers['x-sync-key'], cuerpo: JSON.parse(b || '{}') });
+      res.setHeader('Content-Type', 'application/json');
+      if (modo === 'ok') return res.end('{"ok":true}');
+      res.statusCode = 400; res.end('{"error":"no"}');
+    });
+  });
+  await new Promise((ok) => nubeSrv.listen(0, '127.0.0.1', ok));
+  const puerto = nubeSrv.address().port;
+  global.compointNubeDelLocal = () => ({ api: 'http://127.0.0.1:' + puerto + '/api', clave: 'clave-de-sync-0123456789' });
+  try {
+    await crearJefe();
+    const r = await usarRescate('jefa', 'RES1-AAAAA-BBBBB', 'Desde-La-Compu-1');
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.equal(recibidos[0].ruta, '/api/sync/rescate');
+    assert.equal(recibidos[0].clave, 'clave-de-sync-0123456789', 'manda la clave de sincronización');
+    assert.deepEqual(recibidos[0].cuerpo, { usuario: 'jefa', codigo: 'RES1-AAAAA-BBBBB' }, 'a la nube nunca le manda la contraseña');
+    assert.equal((await entrar('jefa', 'Desde-La-Compu-1')).status, 200, 'la contraseña se cambió en la computadora');
+
+    modo = 'no';
+    const malo = await usarRescate('jefa', 'RES1-AAAAA-BBBBB', 'Otra-Clave-9');
+    assert.equal(malo.status, 400);
+    assert.match(malo.json.error, /no es correcto/);
+
+    await new Promise((ok) => nubeSrv.close(ok));
+    const sinRed = await usarRescate('jefa', 'RES1-AAAAA-BBBBB', 'Otra-Clave-9');
+    assert.equal(sinRed.status, 502, JSON.stringify(sinRed.json));
+    assert.match(sinRed.json.error, /internet/);
+    assert.equal((await entrar('jefa', 'Desde-La-Compu-1')).status, 200, 'si falla, la contraseña no cambia');
+  } finally {
+    delete global.compointNubeDelLocal;
+    if (nubeSrv.listening) await new Promise((ok) => nubeSrv.close(ok));
+  }
+  // Sin token ni nube vinculada: avisa que este sistema no puede usar códigos de rescate
+  const nada = await usarRescate('jefa', 'RES1-AAAAA-BBBBB');
+  assert.equal(nada.status, 400);
+  assert.match(nada.json.error, /no está conectado a su nube/);
+});
+
+test('la nube revisa el código que le manda la computadora del negocio (con la clave de sincronización) y lo gasta', async () => {
+  process.env.COMPOINT_LICENCIA_TOKEN = TOKEN;
+  process.env.SYNC_KEY = 'clave-sync-de-prueba-1234';
+  const revisar = async (clave, usuario, codigo) => {
+    const r = await fetch(base + '/api/sync/rescate', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': nuevaIp(), ...(clave ? { 'X-Sync-Key': clave } : {}) },
+      body: JSON.stringify({ usuario, codigo })
+    });
+    return r.status;
+  };
+  try {
+    const cod = rescate.generar(TOKEN, 'jefa', { minutos: 37 }); // distinto del de la prueba anterior (mismo segundo)
+    assert.equal(await revisar(null, 'jefa', cod), 401, 'sin la clave de sincronización no');
+    assert.equal(await revisar('otra-clave-cualquiera-99', 'jefa', cod), 401);
+    assert.equal(await revisar(process.env.SYNC_KEY, 'rosa', cod), 400, 'de otro usuario no');
+    assert.equal(await revisar(process.env.SYNC_KEY, 'jefa', cod), 200);
+    assert.equal(await revisar(process.env.SYNC_KEY, 'jefa', cod), 400, 'una sola vez');
+  } finally {
+    delete process.env.COMPOINT_LICENCIA_TOKEN;
+    delete process.env.SYNC_KEY;
+  }
+});
+
+test('el código de rescate tiene el formato que arma el panel (RES1 + 23 caracteres) y se puede leer de regreso', () => {
+  const cod = rescate.generar(TOKEN, 'Admin', { ahora: Date.UTC(2026, 10, 30, 12, 0) });
+  assert.match(cod, /^RES1-[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{3}$/);
+  // Mismo código de ejemplo que comprueba el panel (admin/licencias_punto.php): si cambia la receta, cambia esto.
+  assert.equal(cod, rescate.generar(TOKEN, 'admin', { ahora: Date.UTC(2026, 10, 30, 12, 0) }), 'el usuario no distingue mayúsculas');
+  assert.equal(rescate.comprobar(TOKEN, 'admin', cod, Date.UTC(2026, 10, 30, 12, 30)).ok, true);
+  assert.equal(rescate.comprobar(TOKEN, 'admin', cod, Date.UTC(2026, 10, 30, 13, 0, 1)).ok, false, 'a los 60 minutos ya no');
+  console.log('código de ejemplo para el panel:', cod);
+});

@@ -18,13 +18,15 @@ const crypto = require('crypto');
 const pool = require('../db');
 const { verificarToken, requiereRol, inicioDeSesion } = require('../middleware/auth');
 const { registrarBitacora } = require('../utils/bitacora');
+const rescate = require('../utils/rescate');
 const rateLimit = require('express-rate-limit');
 
 const router = express.Router();
 // sync_vinculo guarda la clave de ESTA nube: nunca se copia ni se vacía con el espejo.
-// recuperacion_codigos (códigos para recuperar contraseña) y terminos_aceptaciones (constancia legal) tampoco viajan.
+// recuperacion_codigos (códigos para recuperar contraseña), rescate_usados (códigos de rescate ya usados)
+// y terminos_aceptaciones (constancia legal) tampoco viajan.
 const EXCLUIDAS = new Set(['licencia', 'instalacion', 'datos_negocio', 'licencia_solicitud', 'schema_migrations', 'sync_vinculo',
-  'recuperacion_codigos', 'terminos_aceptaciones']);
+  'recuperacion_codigos', 'terminos_aceptaciones', 'rescate_usados']);
 const q = (n) => '"' + String(n).replace(/"/g, '""') + '"';
 
 // ------------------------------------------------------------ autenticación
@@ -288,6 +290,23 @@ router.post('/completo/iniciar', autenticar, async (req, res) => {
   } catch (e) {
     console.error('sync/completo/iniciar:', e.message);
     res.status(500).json({ error: 'No se pudo preparar la nube para la copia completa.' });
+  }
+});
+
+// Código de rescate (utils/rescate.js): la computadora principal del negocio no tiene el token de la licencia,
+// así que le pregunta a su nube si el código es bueno. La nube lo comprueba con su token y lo gasta (un solo uso).
+// Solo responde sí/no: la contraseña nueva la pone la computadora y llega aquí con la sincronización.
+router.post('/rescate', autenticar, async (req, res) => {
+  try {
+    const usuario = String((req.body && req.body.usuario) || '').trim();
+    const codigo = String((req.body && req.body.codigo) || '');
+    if (!usuario || usuario.length > 50 || codigo.length > 80) return res.status(400).json({ error: rescate.ERROR_CODIGO });
+    if (!rescate.tokenDeEstaNube()) return res.status(503).json({ error: 'Esta nube no tiene licencia de Compoint configurada.' });
+    if (!(await rescate.comprobarYGastarEnNube(pool, usuario, codigo))) return res.status(400).json({ error: rescate.ERROR_CODIGO });
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('sync/rescate:', e.message);
+    res.status(500).json({ error: 'No se pudo revisar el código.' });
   }
 });
 

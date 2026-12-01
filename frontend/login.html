@@ -182,7 +182,8 @@
         <button class="btn btn-primary btn-grande" id="btnEnviarCodigo" type="button">Enviarme el código</button>
         <button class="btn btn-secondary btn-grande" type="button" data-volver>← Volver</button>
         <div class="separador"></div>
-        <div class="ayuda">¿El dueño no tiene correo registrado? <a href="https://wa.me/523325907090?text=Hola%2C%20soy%20el%20due%C3%B1o%20y%20no%20puedo%20entrar%20a%20Compoint%20Punto" target="_blank" rel="noopener">Escríbenos por WhatsApp</a></div>
+        <div class="ayuda">¿No tienes correo registrado? Pide un código de rescate a Compoint por <a href="https://wa.me/523325907090?text=Hola%2C%20soy%20el%20due%C3%B1o%20y%20necesito%20un%20c%C3%B3digo%20de%20rescate%20para%20entrar%20a%20Compoint%20Punto" target="_blank" rel="noopener">WhatsApp</a><br>
+          <button type="button" class="enlace" id="btnTengoRescate" style="margin-top:8px">Ya tengo un código de rescate</button></div>
       </div>
 
       <!-- 3. Recuperar: código -->
@@ -218,6 +219,23 @@
         <input type="password" id="passRepite" placeholder="Escríbela otra vez" autocomplete="new-password">
         <div class="error" id="errRec3" role="alert"></div>
         <button class="btn btn-primary btn-grande" id="btnGuardarNueva" type="button">Guardar contraseña</button>
+      </div>
+
+      <!-- Recuperar con código de rescate (lo genera Compoint en su panel; sirve aunque no haya correo) -->
+      <div class="vista" id="vistaRescate" hidden>
+        <h2>Código de rescate</h2>
+        <p class="sub">Pega el código que te mandó Compoint por WhatsApp y crea tu contraseña nueva. El código sirve una sola vez y por 60 minutos.</p>
+        <label for="resUsuario">Usuario del dueño</label>
+        <input type="text" id="resUsuario" placeholder="Tu usuario" autocomplete="username" autocapitalize="none" spellcheck="false">
+        <label for="resCodigo">Código de rescate</label>
+        <input type="text" id="resCodigo" placeholder="RES1-XXXXX-XXXXX-…" autocomplete="off" autocapitalize="characters" spellcheck="false" style="font-family:ui-monospace,Consolas,monospace;letter-spacing:.5px">
+        <label for="resNueva">Contraseña nueva</label>
+        <input type="password" id="resNueva" placeholder="Mínimo 6 caracteres" autocomplete="new-password">
+        <label for="resRepite">Repite la contraseña</label>
+        <input type="password" id="resRepite" placeholder="Escríbela otra vez" autocomplete="new-password">
+        <div class="error" id="errRescate" role="alert"></div>
+        <button class="btn btn-primary btn-grande" id="btnUsarRescate" type="button">Cambiar mi contraseña</button>
+        <button class="btn btn-secondary btn-grande" type="button" data-volver>← Volver</button>
       </div>
 
       <!-- 5. Listo -->
@@ -337,7 +355,7 @@ $('btnVerLista').addEventListener('click', mostrarLista);
 mostrarLista();
 
 /* ====================== Recuperar contraseña ====================== */
-const VISTAS = ['vistaLogin', 'vistaRec1', 'vistaRec2', 'vistaRec3', 'vistaRec4'];
+const VISTAS = ['vistaLogin', 'vistaRec1', 'vistaRec2', 'vistaRec3', 'vistaRec4', 'vistaRescate'];
 function ver(id, foco) {
   VISTAS.forEach((v) => { $(v).hidden = (v !== id); });
   if (foco) setTimeout(() => { const f = $(foco); if (f) f.focus(); }, 30);
@@ -481,6 +499,36 @@ async function guardarNueva() {
   }
 }
 $('btnGuardarNueva').addEventListener('click', guardarNueva);
+
+/* Código de rescate: Compoint lo genera en su panel para el dueño sin correo registrado. */
+$('btnTengoRescate').addEventListener('click', () => {
+  $('resUsuario').value = $('recUsuario').value.trim() || $('usuario').value.trim();
+  mostrarError('errRescate', '');
+  ver('vistaRescate', $('resUsuario').value ? 'resCodigo' : 'resUsuario');
+});
+async function usarRescate() {
+  const usuario = $('resUsuario').value.trim();
+  const codigo = $('resCodigo').value.trim();
+  const nueva = $('resNueva').value, repite = $('resRepite').value;
+  mostrarError('errRescate', '');
+  if (!usuario) { mostrarError('errRescate', 'Escribe tu usuario'); return; }
+  if (!codigo) { mostrarError('errRescate', 'Pega el código de rescate que te mandó Compoint'); return; }
+  if (nueva.length < 6) { mostrarError('errRescate', 'La contraseña debe tener al menos 6 caracteres'); return; }
+  if (nueva !== repite) { mostrarError('errRescate', 'Las dos contraseñas no coinciden'); return; }
+  ocupado($('btnUsarRescate'), true, 'Revisando el código…');
+  try {
+    await apiFetch('/auth/rescate/restablecer', { method: 'POST', body: JSON.stringify({ usuario, codigo, password_nueva: nueva }) });
+    estado.usuario = usuario;
+    $('resCodigo').value = ''; $('resNueva').value = ''; $('resRepite').value = '';
+    ver('vistaRec4', 'btnIrLogin');
+  } catch (err) {
+    mostrarError('errRescate', err.message);
+  } finally {
+    ocupado($('btnUsarRescate'), false);
+  }
+}
+$('btnUsarRescate').addEventListener('click', usarRescate);
+$('resRepite').addEventListener('keyup', (e) => { if (e.key === 'Enter') usarRescate(); });
 $('passRepite').addEventListener('keyup', (e) => { if (e.key === 'Enter') guardarNueva(); });
 $('btnIrLogin').addEventListener('click', () => {
   $('password').value = ''; $('error').textContent = ''; ver('vistaLogin');
