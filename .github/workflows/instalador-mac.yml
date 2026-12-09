@@ -1,0 +1,67 @@
+name: Instalador para Mac (prueba, sin publicar)
+
+# Arma el programa de Compoint Punto para Mac (.dmg) en una Mac en la nube de GitHub.
+# Salen dos archivos:
+#   CompointPunto-Mac-arm64.dmg → Mac con chip Apple (M1, M2, M3, M4…), la mayoría desde 2021
+#   CompointPunto-Mac-x64.dmg   → Mac con procesador Intel (más viejas)
+# NO publica nada: los programas de Windows de los clientes no se enteran.
+# Va sin cuenta de Apple Developer (firma «ad-hoc»): la primera vez la Mac avisa que no puede verificarlo y se abre
+# en Configuración del Sistema → Privacidad y seguridad → «Abrir de todas formas».
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  construir:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: escritorio/package-lock.json
+
+      - name: Instalar dependencias
+        working-directory: escritorio
+        run: npm ci
+
+      - name: Probar la lógica del escritorio (informativo)
+        working-directory: escritorio
+        continue-on-error: true
+        run: npm test
+
+      - name: Poner el número de versión de prueba
+        working-directory: escritorio
+        run: |
+          V=$(node -p "require('../backend/package.json').version")
+          npm version "$V-mac.${{ github.run_number }}" --no-git-tag-version
+
+      - name: Construir para Mac con chip Apple (arm64)
+        working-directory: escritorio
+        run: node scripts/construir-mac.js arm64
+        env:
+          CLIENTE_URL: ''
+          CLIENTE_NOMBRE: 'Compoint Punto'
+
+      - name: Agregar la base de datos para Mac Intel
+        working-directory: escritorio
+        run: |
+          V=$(node -p "require('./node_modules/embedded-postgres/package.json').version")
+          npm install --no-save --force "@embedded-postgres/darwin-x64@$V"
+
+      - name: Construir para Mac Intel (x64)
+        working-directory: escritorio
+        run: node scripts/construir-mac.js x64
+        env:
+          CLIENTE_URL: ''
+          CLIENTE_NOMBRE: 'Compoint Punto'
+
+      - name: Guardar los instaladores
+        uses: actions/upload-artifact@v4
+        with:
+          name: CompointPunto-Mac
+          path: escritorio/dist/*.dmg
+          retention-days: 14

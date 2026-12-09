@@ -1130,6 +1130,7 @@ ipcMain.handle('srv-restaurar', async (e) => {
 let actualizaciones = null;
 function iniciarActualizaciones() {
   if (!app.isPackaged || process.env.COMPOINT_SIN_ACTUALIZAR === '1') return; // en desarrollo no hay de dónde bajar
+  if (process.platform === 'darwin') return; // Mac: sin cuenta de Apple no se puede actualizar solo; se instala el .dmg nuevo a mano
   try {
     const { autoUpdater } = require('electron-updater');
     actualizaciones = actualizador.crear({
@@ -1156,6 +1157,8 @@ function buscarActualizaciones() {
 
 // ------------------------------------------------------------ arranque
 app.on('second-instance', () => { if (ventana) { if (ventana.isMinimized()) ventana.restore(); ventana.show(); ventana.focus(); } else crearVentana(); });
+// Mac: al darle clic al ícono del Dock, vuelve a mostrar la ventana (en Mac el programa sigue abierto sin ventanas).
+app.on('activate', () => { if (!app.isReady()) return; if (ventana && !ventana.isDestroyed()) { if (ventana.isMinimized()) ventana.restore(); ventana.show(); ventana.focus(); } });
 app.on('before-quit', (e) => {
   saliendo = true;
   if (servidorLocal && !cierreListo) {
