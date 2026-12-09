@@ -9,6 +9,12 @@
 
   const NOVEDADES = [
     {
+      version: '1.3.3', fecha: '2026-12-09',
+      puntos: [
+        '📌 <b>Caja Avanzada: los tickets en espera ya no se pierden.</b> Se quedan guardados en la computadora aunque recargues la pantalla, salgas, cambies de usuario o cierres y abras turno. Quien abra la caja después los encuentra arriba, en las pestañas, y los cobra en <b>su</b> turno.'
+      ]
+    },
+    {
       version: '1.3.2', fecha: '2026-11-24',
       puntos: [
         '🛵 <b>Caja Avanzada ya toma pedidos</b>: arriba eliges <b>Venta · A domicilio · Para recoger</b> (o con la tecla <b>F10</b>). En pedido, el botón Cobrar se pone naranja y dice <b>Tomar pedido</b>: abre la misma ventana de Mostrador.',

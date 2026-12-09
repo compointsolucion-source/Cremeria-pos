@@ -524,12 +524,64 @@
 <script>
 requiereLogin();
 
-// Cada pestaña es una venta independiente en curso. Solo vive en memoria del
-// navegador — si recargas la página, se pierden las pestañas pendientes
-// (igual que en el software de referencia que se usó de modelo).
+// Cada pestaña es una venta independiente en curso. Las que tienen productos (los tickets «en espera», F6)
+// se guardan en ESTA computadora: sobreviven a recargar la pantalla, cambiar de pantalla, salir, cambiar de
+// usuario y cerrar/abrir turno. Quien abra la Caja Avanzada después las encuentra en la pantalla principal y
+// las cobra en SU turno. Se guardan por sucursal (no por usuario ni por turno).
 let pestanas = [{ id: 1, nombre: 'Ticket 1', carrito: [], clienteAsignado: null, ticketIdExistente: null }];
 let pestanaActivaIndex = 0;
 let siguienteNumeroPestana = 2;
+
+function clavePestanasAv() {
+  let suc = '';
+  try { suc = (JSON.parse(localStorage.getItem('usuario') || '{}') || {}).sucursal_id || ''; } catch (e) { /* nada */ }
+  if (!suc && typeof sucursalSeleccionada === 'function') suc = sucursalSeleccionada();
+  return 'caja_av_espera_v1_' + (suc || 'x');
+}
+let pestanasRecuperadasAv = false; // hasta recuperar no se guarda nada (para no borrar lo guardado al cargar)
+
+function guardarPestanasAv() {
+  if (!pestanasRecuperadasAv) return;
+  try {
+    const conProductos = pestanas.filter(p => p && p.carrito && p.carrito.length > 0);
+    if (!conProductos.length) { localStorage.removeItem(clavePestanasAv()); return; }
+    localStorage.setItem(clavePestanasAv(), JSON.stringify({ v: 1, guardado: Date.now(), pestanas: conProductos }));
+  } catch (e) { /* sin espacio o bloqueado: las pestañas siguen en pantalla */ }
+}
+
+// Al abrir la pantalla: regresan los tickets en espera y queda lista una pestaña vacía para la venta nueva.
+function recuperarPestanasAv() {
+  let lista = [];
+  try {
+    const datos = JSON.parse(localStorage.getItem(clavePestanasAv()) || 'null');
+    if (datos && Array.isArray(datos.pestanas)) lista = datos.pestanas.filter(p => p && Array.isArray(p.carrito) && p.carrito.length > 0);
+  } catch (e) { lista = []; }
+  pestanasRecuperadasAv = true;
+  if (!lista.length) return 0;
+  pestanas = lista.map((p, i) => ({ ...p, id: i + 1, nombre: String(p.nombre || `Ticket ${i + 1}`).slice(0, 60) }));
+  const sig = pestanas.length + 1;
+  pestanas.push({ id: sig, nombre: `Ticket ${sig}`, carrito: [], clienteAsignado: null, ticketIdExistente: null });
+  pestanaActivaIndex = pestanas.length - 1;
+  siguienteNumeroPestana = sig + 1;
+  return lista.length;
+}
+
+// Los tickets 📥 (de Mostrador) que ya se cobraron o cancelaron en otra caja se quitan solos.
+async function revisarTicketsMostradorRecuperadosAv() {
+  const deMostrador = pestanas.filter(p => p.ticketIdExistente);
+  if (!deMostrador.length) return;
+  let quitados = 0;
+  for (const p of deMostrador) {
+    try {
+      const t = await apiFetch(`/tickets/folio/${encodeURIComponent(String(p.nombre).replace('📥 ', ''))}`);
+      if (t && t.estado !== 'pendiente') { pestanas.splice(pestanas.indexOf(p), 1); quitados++; }
+    } catch (e) { /* sin conexión: se deja; al cobrarlo se vuelve a revisar */ }
+  }
+  if (!quitados) return;
+  if (!pestanas.length) pestanas.push({ id: siguienteNumeroPestana, nombre: `Ticket ${siguienteNumeroPestana++}`, carrito: [], clienteAsignado: null, ticketIdExistente: null });
+  pestanaActivaIndex = Math.min(pestanaActivaIndex, pestanas.length - 1);
+  renderTablaVentaAvanzada();
+}
 let catalogoAvanzada = [];
 let kitsAvanzada = [];
 let filaSeleccionadaIndex = null;
@@ -546,6 +598,7 @@ function renderPestanas() {
       <button type="button" class="cerrar-pestana" title="Cerrar pestaña" aria-label="Cerrar ${escHtml(p.nombre)}" onclick="event.stopPropagation(); cerrarPestana(${idx})">×</button>
     </div>
   `).join('');
+  guardarPestanasAv();
 }
 
 function cambiarAPestana(idx) {
@@ -2468,7 +2521,19 @@ document.addEventListener('click', (e) => {
 });
 setInterval(enfocarBuscadorAv, 700);
 
-renderPestanas();
+{
+  // Regresan los tickets en espera guardados en esta computadora. La tabla se pinta cuando ya cargaron
+  // todos los archivos de la pantalla (la vista Caja Mostrador viene en un archivo de más abajo).
+  const recuperados = recuperarPestanasAv();
+  renderPestanas();
+  if (recuperados) {
+    document.addEventListener('DOMContentLoaded', () => {
+      renderTablaVentaAvanzada();
+      mostrarToast(`📌 ${recuperados === 1 ? 'Hay 1 ticket en espera' : `Hay ${recuperados} tickets en espera`} arriba, en las pestañas`, 'exito', 5000);
+      revisarTicketsMostradorRecuperadosAv();
+    });
+  }
+}
 cargarCatalogoAvanzada();
 // Si se estuvo trabajando con el catálogo guardado (nube dormida o sin internet), al despertar se carga el catálogo al día.
 window.addEventListener('nube-despierta', () => {
