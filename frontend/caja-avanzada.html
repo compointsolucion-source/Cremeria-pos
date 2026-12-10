@@ -23,6 +23,7 @@
     box-shadow: var(--shadow); display: flex; gap: 10px; align-items: center;
   }
   .barra-superior-avanzada input { flex: 1; font-size: 16px; }
+  .btn-camara-av { flex: none; font-size: 20px; padding: 8px 12px; min-width: 44px; min-height: 44px; }
   .sugerencias-avanzada {
     position: absolute; top: calc(100% + 4px); left: 0;
     background: var(--surface, white); color: var(--text); border: 1px solid var(--border, #DDD); border-radius: 10px;
@@ -287,6 +288,7 @@
                oninput="buscarProductoAvanzada()" onkeydown="manejarTecladoCampoCodigo(event)">
         <div id="sugerenciasAvanzada" class="sugerencias-avanzada"></div>
       </div>
+      <button class="btn btn-secondary btn-camara-av" type="button" onclick="abrirCamaraAv()" title="Escanear con la cámara (código de barras o QR)" aria-label="Escanear con la cámara">📷</button>
       <button class="btn btn-primary btn-agregar-cod" onclick="manejarEnterCampoCodigo()"><span class="ca-l">ENTER - Agregar Producto</span><span class="ca-c">＋ Agregar</span></button>
     </div>
 
@@ -355,6 +357,16 @@
     <div class="vm-der">
       <div id="vmTicket" class="vm-ticket"></div>
       <div id="vmSlotUltima"></div>
+    </div>
+  </div>
+
+  <!-- Escanear con la cámara (celular, tablet o webcam): lo leído entra igual que con el lector de código de barras -->
+  <div class="modal-overlay" id="modalCamaraAv" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.6); align-items:center; justify-content:center; z-index:120;">
+    <div class="card" style="width:92%; max-width:420px; text-align:center;">
+      <h3 style="margin-bottom:10px;">📷 Apunta al código del producto</h3>
+      <div id="lectorCamaraAv" style="width:100%; min-height:200px; border-radius:10px; overflow:hidden; background:#000;"></div>
+      <p id="avisoCamaraAv" style="font-size:13px; color:var(--text-muted,#666); margin:10px 0;">Código de barras o QR. Se agrega solo al leerlo.</p>
+      <button class="btn btn-secondary" type="button" onclick="cerrarCamaraAv()" style="width:100%;">Cancelar</button>
     </div>
   </div>
 
@@ -1095,6 +1107,46 @@ function manejarTecladoCampoCodigo(event) {
     document.getElementById('sugerenciasAvanzada').style.display = 'none';
     indiceSugerenciaSeleccionada = -1;
   }
+}
+
+// ---- Escanear con la cámara: abre la cámara trasera, lee UN código y lo procesa igual que el lector
+// de código de barras (código exacto → 1 pieza; folio de Mostrador → su pestaña). Para el siguiente, otra vez 📷.
+let lectorCamaraAv = null;
+async function abrirCamaraAv() {
+  if (typeof Html5Qrcode === 'undefined') { mostrarToast('No se pudo cargar el lector de la cámara. Recarga la pantalla.', 'error'); return; }
+  if (!window.isSecureContext) {
+    mostrarToast('La cámara solo funciona con dirección segura (https://…). Entra por la dirección de la nube del negocio (cpXXXX.compoint.com.mx).', 'error', 7000);
+    return;
+  }
+  const modal = document.getElementById('modalCamaraAv');
+  modal.style.display = 'flex';
+  document.activeElement && document.activeElement.blur && document.activeElement.blur();
+  try {
+    lectorCamaraAv = new Html5Qrcode('lectorCamaraAv');
+    await lectorCamaraAv.start(
+      { facingMode: 'environment' },
+      { fps: 10, qrbox: (w, h) => ({ width: Math.min(300, Math.floor(w * 0.85)), height: Math.min(170, Math.floor(h * 0.6)) }) },
+      (codigo) => alLeerCamaraAv(codigo),
+      () => { /* aún no lee nada: es normal mientras apunta */ }
+    );
+  } catch (err) {
+    await cerrarCamaraAv();
+    mostrarToast(typeof mensajeErrorCamara === 'function' ? mensajeErrorCamara(err) : ('No se pudo activar la cámara: ' + (err && err.message || err)), 'error', 7000);
+  }
+}
+async function cerrarCamaraAv() {
+  const l = lectorCamaraAv; lectorCamaraAv = null;
+  if (l) { try { if (l.isScanning) await l.stop(); } catch (e) { /* ya estaba detenida */ } try { l.clear(); } catch (e) { /* nada */ } }
+  document.getElementById('modalCamaraAv').style.display = 'none';
+}
+async function alLeerCamaraAv(codigo) {
+  if (!lectorCamaraAv) return; // ya se procesó uno
+  const texto = String(codigo || '').trim();
+  await cerrarCamaraAv();
+  if (!texto) return;
+  if (navigator.vibrate) { try { navigator.vibrate(80); } catch (e) { /* nada */ } }
+  document.getElementById('campoCodigoProducto').value = texto;
+  manejarEnterCampoCodigo();
 }
 
 function manejarEnterCampoCodigo() {

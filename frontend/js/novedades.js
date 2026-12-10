@@ -9,6 +9,12 @@
 
   const NOVEDADES = [
     {
+      version: '1.3.4', fecha: '2026-12-10',
+      puntos: [
+        '📷 <b>Caja Avanzada: escanear con la cámara.</b> Junto al buscador hay un botón 📷: en el celular o la tablet abre la cámara y lee el código de barras o QR del producto (o el folio de un ticket de Mostrador) y lo agrega solo.'
+      ]
+    },
+    {
       version: '1.3.3', fecha: '2026-12-09',
       puntos: [
         '📌 <b>Caja Avanzada: los tickets en espera ya no se pierden.</b> Se quedan guardados en la computadora aunque recargues la pantalla, salgas, cambies de usuario o cierres y abras turno. Quien abra la caja después los encuentra arriba, en las pestañas, y los cobra en <b>su</b> turno.'

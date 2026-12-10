@@ -1,1 +1,1 @@
-- Caja Avanzada: los tickets en espera ya no se pierden. Se quedan guardados en la computadora aunque recargues la pantalla, salgas, cambies de usuario o cierres y abras turno. Quien abra la caja después los encuentra arriba, en las pestañas, y los cobra en su turno.
+- Caja Avanzada: botón 📷 junto al buscador para escanear con la cámara (celular, tablet o webcam) el código de barras o QR del producto, o el folio de un ticket de Mostrador.
