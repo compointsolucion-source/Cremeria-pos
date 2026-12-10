@@ -1,1 +1,3 @@
 - Caja Avanzada: botón 📷 junto al buscador para escanear con la cámara (celular, tablet o webcam) el código de barras o QR del producto, o el folio de un ticket de Mostrador.
+- Varias sucursales: con licencia de 2 o más, en Admin → Licencia el dueño aprieta «Activar varias sucursales» y su usuario pasa a Jefe general (crea sucursales y se cambia de una a otra).
+- Importar productos de Excel: calcula solo el % de ganancia con el costo y el precio.

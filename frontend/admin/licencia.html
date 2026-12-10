@@ -256,7 +256,30 @@ function pintarEstado(l) {
   if (l.reloj_atrasado) av.push('<div class="aviso amarillo separa">⚠️ <b>La fecha de esta computadora parece atrasada.</b> El sistema se queda con la fecha más reciente que ya vio, así que los días no se regresan. Revisa la fecha y hora de Windows (conviene activar «Establecer la hora automáticamente»).</div>');
   if (l.codigo_invalido === 'equipo') av.push('<div class="aviso rojo separa">🔒 <b>El código guardado es de otra computadora.</b> Si cambiaste de equipo o reinstalaste, manda a Compoint el ID de este equipo para recibir uno nuevo.</div>');
   else if (l.codigo_invalido) av.push('<div class="aviso rojo separa">🔒 <b>El código guardado ya no se puede comprobar.</b> Pide uno nuevo a Compoint.</div>');
+  // Dueño con licencia de 2 o más sucursales: puede volverse «Jefe general» para crear y cambiarse de sucursal.
+  if (usuario.rol === 'dueno' && l.control && Number(l.max_sucursales) > 1) {
+    av.push(`<div class="aviso verde separa" id="avisoVariasSucursales">🏬 <b>Tu licencia permite ${esc(l.max_sucursales)} sucursales.</b> Para crear las otras y cambiarte de una a otra, tu usuario tiene que ser <b>Jefe general</b>. Lo que ya capturaste se queda igual.
+      <div style="margin-top:10px;"><button class="btn btn-primary" id="btnVariasSucursales" type="button">🏬 Activar varias sucursales</button></div></div>`);
+  }
   document.getElementById('avisos').innerHTML = av.join('');
+  const btnVarias = document.getElementById('btnVariasSucursales');
+  if (btnVarias) btnVarias.onclick = activarVariasSucursales;
+}
+
+async function activarVariasSucursales() {
+  const ok = await confirmarAccion('¿Activar varias sucursales? Tu usuario pasa a ser «Jefe general»: podrás crear sucursales y cambiarte de una a otra. Se cierra tu sesión y vuelves a entrar con la misma contraseña.');
+  if (!ok) return;
+  const btn = document.getElementById('btnVariasSucursales');
+  if (btn) { btn.disabled = true; btn.textContent = 'Activando…'; }
+  try {
+    const r = await apiFetch('/licencia/varias-sucursales', { method: 'POST' });
+    if (r && r.sucursal) fijarSucursalSeleccionada(r.sucursal.id, r.sucursal.nombre);
+    mostrarToast('✅ Listo. Vuelve a entrar con tu misma contraseña.', 'exito', 4000);
+    setTimeout(() => { localStorage.removeItem('token'); localStorage.removeItem('usuario'); location.href = '../login.html'; }, 1800);
+  } catch (e) {
+    if (btn) { btn.disabled = false; btn.textContent = '🏬 Activar varias sucursales'; }
+    mostrarToast(e.message || 'No se pudo activar', 'error', 6000);
+  }
 }
 
 async function copiarId() {

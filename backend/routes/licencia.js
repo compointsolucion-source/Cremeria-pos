@@ -32,6 +32,38 @@ router.get('/', verificarToken, async (req, res) => {
   }
 });
 
+// Varias sucursales: el usuario «Dueño» se vuelve «Jefe general» (el único rol que crea sucursales y se cambia
+// de una a otra). Al dar de alta un cliente con 1 sucursal su usuario nace «Dueño»; si después Compoint le sube
+// las sucursales en el panel, aquí él mismo da el paso. Solo con una licencia que permita 2 o más. No borra nada:
+// lo capturado sigue en su sucursal. Cierra su sesión (vuelve a entrar con la misma contraseña).
+router.post('/varias-sucursales', verificarToken, requiereRol('dueno'), async (req, res) => {
+  try {
+    const est = await licencia.estado();
+    const limite = Number(est.control && est.max_sucursales) || 0;
+    if (limite < 2) {
+      return res.status(403).json({ error: 'Tu licencia es para 1 sucursal. Pide a Compoint más sucursales y vuelve a intentar.' });
+    }
+    const r = await pool.query(
+      `UPDATE usuarios SET rol = 'jefe_general', sucursal_id = NULL, token_version = COALESCE(token_version, 0) + 1
+        WHERE id = $1 AND rol = 'dueno' RETURNING id, sucursal_id`, [req.usuario.id]);
+    if (!r.rowCount) return res.status(409).json({ error: 'Tu usuario ya no es «Dueño». Vuelve a entrar.' });
+    require('../middleware/auth')._limpiarMemoriaActivos();
+    let sucursal = null;
+    try {
+      const s = await pool.query('SELECT id, nombre FROM sucursales WHERE id = $1', [req.usuario.sucursal_id]);
+      sucursal = s.rows[0] || null;
+    } catch (e) { /* sin dato: al entrar elige la sucursal */ }
+    await registrarBitacora(pool, {
+      usuario_id: req.usuario.id, accion: 'cambiar_a_jefe_general', modulo: 'usuarios', referencia_id: req.usuario.id,
+      valor_anterior: { rol: 'dueno', sucursal_id: req.usuario.sucursal_id }, valor_nuevo: { rol: 'jefe_general', limite_sucursales: limite }
+    });
+    res.json({ ok: true, sucursal });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'No se pudo activar varias sucursales' });
+  }
+});
+
 const limitadorActivar = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 30,
