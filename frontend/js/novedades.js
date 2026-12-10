@@ -11,6 +11,7 @@
     {
       version: '1.3.4', fecha: '2026-12-10',
       puntos: [
+        '📥 <b>Importar productos de Excel:</b> ahora calcula solo el <b>% de ganancia</b> de cada producto con su costo y su precio.',
         '📷 <b>Caja Avanzada: escanear con la cámara.</b> Junto al buscador hay un botón 📷: en el celular o la tablet abre la cámara y lee el código de barras o QR del producto (o el folio de un ticket de Mostrador) y lo agrega solo.'
       ]
     },

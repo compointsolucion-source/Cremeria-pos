@@ -81,6 +81,15 @@ router.get('/categorias', verificarToken, async (req, res) => {
 //  - La existencia de productos que YA existen solo se cambia si el usuario tiene
 //    INVENTARIO_AJUSTAR y la fila trae la columna Existencia; la diferencia queda anotada
 //    en el historial de movimientos de inventario. Si no, la existencia no se toca.
+// % de ganancia sobre el costo, como lo muestra la ficha del producto: (precio − costo) / costo × 100.
+// Sin costo o sin precio no hay %. La columna aguanta hasta 999.99 (costos de centavos darían más): ahí no se guarda.
+function gananciaDeImportacion(costo, precio) {
+  const c = Number(costo), p = Number(precio);
+  if (!(c > 0) || !(p > 0)) return null;
+  const g = Math.round(((p - c) / c) * 10000) / 100;
+  return Number.isFinite(g) && g > -1000 && g < 1000 ? g : null;
+}
+
 router.post('/importar', verificarToken, requierePermiso('PRODUCTOS_CREAR'), async (req, res) => {
   try {
     const { productos } = req.body;
@@ -166,17 +175,19 @@ router.post('/importar', verificarToken, requierePermiso('PRODUCTOS_CREAR'), asy
                 precio = COALESCE($1, precio), precio_costo = COALESCE($2, precio_costo),
                 precio_mayoreo = COALESCE($3, precio_mayoreo), categoria_id = COALESCE($4, categoria_id),
                 imagen_url = CASE WHEN (imagen_url IS NULL OR imagen_url = '') THEN COALESCE($6, imagen_url) ELSE imagen_url END,
-                tipo_venta = COALESCE($7, tipo_venta)
+                tipo_venta = COALESCE($7, tipo_venta),
+                ganancia_porcentaje = COALESCE($8, ganancia_porcentaje)
                WHERE id = $5`,
               [puedePrecios ? precio : null, puedePrecios ? precio_costo : null, puedePrecios ? precio_mayoreo : null,
-               categoria_id, productoId, imagen_url, tipoVentaExcel]
+               categoria_id, productoId, imagen_url, tipoVentaExcel, puedePrecios ? gananciaDeImportacion(precio_costo, precio) : null]
             );
             actualizados++;
           } else {
             const nuevoProducto = await conexion.query(
-              `INSERT INTO productos (sucursal_id, nombre, precio, precio_costo, precio_mayoreo, categoria_id, codigo_barras, tipo_venta, usa_inventario, imagen_url)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $9, true, $8) RETURNING id`,
-              [req.sucursalId, nombre, precio || 0, precio_costo, precio_mayoreo, categoria_id, codigo_barras, imagen_url, tipoVentaExcel || 'peso']
+              `INSERT INTO productos (sucursal_id, nombre, precio, precio_costo, precio_mayoreo, categoria_id, codigo_barras, tipo_venta, usa_inventario, imagen_url, ganancia_porcentaje)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $9, true, $8, $10) RETURNING id`,
+              [req.sucursalId, nombre, precio || 0, precio_costo, precio_mayoreo, categoria_id, codigo_barras, imagen_url, tipoVentaExcel || 'peso',
+               gananciaDeImportacion(precio_costo, precio)]
             );
             productoId = nuevoProducto.rows[0].id;
             // Se registra en memoria de inmediato para que, si el archivo
@@ -492,3 +503,4 @@ router.delete('/:id', verificarToken, requiereRol('jefe_general', 'dueno', 'gere
 });
 
 module.exports = router;
+module.exports.gananciaDeImportacion = gananciaDeImportacion;
