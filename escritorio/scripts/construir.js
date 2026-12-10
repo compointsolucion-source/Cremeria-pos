@@ -6,6 +6,8 @@ const path = require('path');
 const { archivo } = require('./generar-config');
 const prep = spawnSync(process.execPath, [path.join(__dirname, 'preparar-servidor.js')], { stdio: 'inherit' });
 if (prep.status !== 0) process.exit(prep.status || 1);
+// Los archivos de Visual C++ que necesita la base de datos (si no, en algunas PC sale el error 3221225781).
+if (process.platform === 'win32') require('./dll-visual-cpp').copiarDllsVisualCpp();
 const bin = path.join(__dirname, '..', 'node_modules', '.bin', process.platform === 'win32' ? 'electron-builder.cmd' : 'electron-builder');
 const r = spawnSync(bin, ['--win', 'nsis', '--x64', '--publish', process.env.PUBLICAR_ACTUALIZACION === '1' ? 'always' : 'never'], {
   stdio: 'inherit', shell: process.platform === 'win32',
