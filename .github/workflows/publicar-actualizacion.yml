@@ -55,3 +55,30 @@ jobs:
           CLIENTE_NOMBRE: 'Compoint Punto'
           PUBLICAR_ACTUALIZACION: '1'
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Después de publicar la actualización de las computadoras, se actualizan SOLAS todas las nubes de
+  # Compoint Punto en Coolify (todas las apps de este repositorio en la rama «estable», también las de
+  # clientes nuevos). Usa la llave COOLIFY_TOKEN guardada en GitHub (Settings → Secrets → Actions),
+  # con permisos «read» y «deploy». Si la llave no está guardada, este paso solo avisa y no falla.
+  actualizar-nubes:
+    needs: publicar
+    runs-on: ubuntu-latest
+    steps:
+      - name: Redeploy de todas las nubes de Compoint Punto
+        env:
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+          COOLIFY_URL: https://coolify.compoint.com.mx
+        run: |
+          if [ -z "$COOLIFY_TOKEN" ]; then
+            echo "::warning::Falta la llave COOLIFY_TOKEN en GitHub: las nubes NO se actualizaron solas."
+            exit 0
+          fi
+          APPS=$(curl -fsS -H "Authorization: Bearer $COOLIFY_TOKEN" "$COOLIFY_URL/api/v1/applications" \
+            | jq -r '[.[] | select((.git_repository // "" | ascii_downcase | test("cremeria-pos")) and (.git_branch == "estable")) | .uuid] | join(",")')
+          if [ -z "$APPS" ]; then
+            echo "::warning::No se encontró ninguna nube de Compoint Punto en la rama estable."
+            exit 0
+          fi
+          echo "Nubes a actualizar: $(echo "$APPS" | tr ',' '\n' | wc -l)"
+          curl -fsS -H "Authorization: Bearer $COOLIFY_TOKEN" "$COOLIFY_URL/api/v1/deploy?uuid=$APPS&force=false" \
+            | jq -r '.deployments[]? | "✔ " + (.resource_uuid // "") + " " + (.message // "")'
