@@ -35,6 +35,26 @@
   .sugerencia-avanzada-item.sugerencia-resaltada { background: #E8F5E9; background: color-mix(in srgb, var(--primary, #5FAE46) 18%, var(--surface, #fff)); }
   .barra-atajos { background: var(--surface, white); border-radius: 12px; padding: 8px; margin-bottom: 10px; box-shadow: var(--shadow); display: flex; gap: 6px; flex-wrap: wrap; }
   .barra-atajos button { font-size: 13px; padding: 8px 12px; }
+  /* Botones de atajos y de ticket: cuadrícula pareja (todos del mismo ancho y alto, sin renglones chuecos) */
+  .barra-atajos, .zona-inferior-btns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; align-content: start; }
+  .barra-atajos > .btn, .zona-inferior-btns > .btn { min-height: 40px; padding: 6px 8px; font-size: 13px; justify-content: center; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; }
+  .zona-inferior-btns { background: var(--surface, white); border-radius: 12px; padding: 8px; box-shadow: var(--shadow); }
+  .zona-inferior-btns > .btn:nth-last-child(2):nth-child(4n+3) { grid-column: span 2; }
+  /* Caja Mostrador: una sola fila con lo principal y el resto en «⋯ Más» */
+  .btn-mas-av { display: none !important; }
+  body.vista-mostrador #vmSlotAbajo { background: var(--surface, white); border-radius: 12px; padding: 6px; margin-top: 8px; display: flex; gap: 6px; box-shadow: var(--shadow); position: relative; flex: 0 0 auto; }
+  body.vista-mostrador #vmSlotAbajo .barra-atajos, body.vista-mostrador #vmSlotAbajo .zona-inferior-btns { display: contents; }
+  body.vista-mostrador #vmSlotAbajo .btn { flex: 1 1 auto; min-width: 0; min-height: 42px; margin: 0; padding: 4px 6px; font-size: 12.5px; gap: 4px; }
+  body.vista-mostrador #vmSlotAbajo .btn kbd.tecla-rapida { margin-left: 2px; padding: 0 3px; font-size: 10px; }
+  body.vista-mostrador #vmSlotAbajo .atajo-extra, body.vista-mostrador #vmSlotAbajo .atajo-dup { display: none; }
+  body.vista-mostrador .btn-mas-av { display: flex !important; flex: 0 0 auto !important; font-weight: 800; }
+  .menu-mas-av { position: absolute; right: 6px; bottom: calc(100% + 6px); width: min(400px, 100%); background: var(--surface, white); border: 1px solid var(--border, #DDE1E6); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.18); padding: 6px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; z-index: 60; }
+  .menu-mas-av .btn { justify-content: flex-start; text-align: left; min-height: 42px; font-size: 13.5px; margin: 0; width: 100%; }
+  @media (min-width: 1100px) {
+    body:not(.vista-mostrador) .barra-atajos { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+    body:not(.vista-mostrador) .zona-inferior-btns { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+    body:not(.vista-mostrador) .zona-inferior-btns > .btn:nth-last-child(2) { grid-column: auto; }
+  }
 
   /* Tabla de la venta: encabezado de color, columnas separadas y renglones alternados */
   .tabla-venta-wrap { background: var(--surface, white); border: 1px solid var(--border, #E4E6E9); border-radius: 12px; overflow: auto; box-shadow: var(--shadow); }
@@ -65,8 +85,8 @@
   .zona-total .btn-cobrar-grande { font-size: 22px; min-height: 60px; padding: 0 34px; border-radius: 12px; }
   .contador-articulos { font-size: 15px; color: var(--muted, #666); }
   .contador-articulos b { font-size: 22px; color: var(--text); }
-  .zona-inferior-btns { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; flex: 0 0 auto; }
-  .contenido-avanzada .zona-inferior-btns .btn { min-height: 38px; padding: 7px 14px; font-size: 13.5px; }
+  .zona-inferior-btns { margin-top: 10px; flex: 0 0 auto; }
+  .contenido-avanzada .zona-inferior-btns .btn { min-height: 40px; padding: 6px 8px; font-size: 13px; }
   .contenido-avanzada #panelUltimaVenta { padding: 8px 14px !important; margin-top: 8px !important; flex: 0 0 auto; border-radius: 10px; }
   .contenido-avanzada #panelUltimaVenta > b, .contenido-avanzada #contenidoUltimaVenta { display: inline; }
   .contenido-avanzada #contenidoUltimaVenta { margin: 0 0 0 8px !important; }
@@ -294,13 +314,13 @@
 
     <div class="barra-atajos">
       <button class="btn btn-secondary" onclick="abrirVarios()">🔢 INS - Varios</button>
-      <button class="btn btn-secondary" onclick="abrirArticuloComun()">📝 Artículo en Común</button>
-      <button class="btn btn-secondary" onclick="borrarFilaSeleccionadaAvanzada()">🗑️ DEL - Borrar Art.</button>
-      <button class="btn btn-secondary" onclick="aplicarMayoreoAvanzada()">🏷️ F11 - Mayoreo</button>
-      <button class="btn btn-secondary" onclick="abrirEntradaDinero()">💰 F7 - Entradas</button>
-      <button class="btn btn-secondary" onclick="abrirSalidaDinero()">💸 F8 - Salidas</button>
-      <button class="btn btn-secondary" id="btnRecargas" onclick="abrirRecargas()">📱 Recargas</button>
-      <button class="btn btn-secondary" onclick="abrirVerificadorPrecios()">🔍 F9 - Verificador</button>
+      <button class="btn btn-secondary" onclick="abrirArticuloComun()" title="Artículo en Común">📝 Art. común</button>
+      <button class="btn btn-secondary" onclick="borrarFilaSeleccionadaAvanzada()" title="Borrar artículo">🗑️ DEL - Borrar</button>
+      <button class="btn btn-secondary atajo-extra" onclick="aplicarMayoreoAvanzada()">🏷️ F11 - Mayoreo</button>
+      <button class="btn btn-secondary atajo-extra" onclick="abrirEntradaDinero()">💰 F7 - Entradas</button>
+      <button class="btn btn-secondary atajo-extra" onclick="abrirSalidaDinero()">💸 F8 - Salidas</button>
+      <button class="btn btn-secondary atajo-extra" id="btnRecargas" onclick="abrirRecargas()">📱 Recargas</button>
+      <button class="btn btn-secondary" onclick="abrirVerificadorPrecios()" title="Verificador de precios">🔍 F9 - Precios</button>
     </div>
 
     <div class="tabla-venta-wrap">
@@ -322,11 +342,12 @@
     <div class="zona-inferior-btns">
       <button class="btn btn-secondary" onclick="cambiarPestanaSiguiente()">🔄 F5 - Cambiar</button>
       <button class="btn btn-secondary" onclick="ponerPendiente()">⏸️ F6 - Pendiente</button>
-      <button class="btn btn-secondary" onclick="eliminarPestanaActual()">🗑️ Eliminar Ticket</button>
-      <button class="btn btn-secondary" onclick="asignarClienteAvanzada()">👤 Asignar cliente</button>
-      <button class="btn btn-secondary" onclick="reimprimirUltimoTicketAvanzada()">🖨️ Reimprimir Último Ticket</button>
-      <button class="btn btn-secondary" onclick="abrirHistorialVentas()">📜 Ventas y Devoluciones del Día</button>
-      <button class="btn btn-secondary" onclick="abrirCajonManualAvanzada()">🗄️ Abrir Cajón</button>
+      <button class="btn btn-secondary atajo-dup" onclick="eliminarPestanaActual()">❌ Eliminar ticket</button>
+      <button class="btn btn-secondary atajo-dup" onclick="asignarClienteAvanzada()" title="Asignar cliente">👤 Cliente</button>
+      <button class="btn btn-secondary atajo-extra" onclick="reimprimirUltimoTicketAvanzada()" title="Reimprimir el último ticket">🖨️ Reimprimir</button>
+      <button class="btn btn-secondary atajo-extra" onclick="abrirHistorialVentas()" title="Ventas y devoluciones del día">📜 Ventas del día</button>
+      <button class="btn btn-secondary atajo-extra" onclick="abrirCajonManualAvanzada()">🗄️ Abrir Cajón</button>
+      <button class="btn btn-secondary btn-mas-av" id="btnMasAv" type="button" onclick="abrirMenuMasAv(event)" aria-haspopup="true" title="Más opciones">⋯ Más</button>
     </div>
 
     <div class="card" id="panelUltimaVenta" style="margin-top:10px; display:none; font-size:17px; font-weight:700;">

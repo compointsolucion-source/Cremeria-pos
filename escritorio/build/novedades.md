@@ -1,1 +1,1 @@
-- Cambiar de usuario sin cerrar el programa: al picar Salir puedes elegir «Cambiar de usuario» (el programa sigue abierto) o «Cerrar el programa».
+- Caja Avanzada más ordenada: en Caja Mostrador los botones quedan en una sola fila y lo demás está en «⋯ Más». En la vista Clásica los botones quedan parejos.

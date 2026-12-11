@@ -450,3 +450,37 @@ document.addEventListener('DOMContentLoaded', () => {
   const campo = document.getElementById('campoCodigoProducto');
   if (campo) campo.addEventListener('input', () => { if (vistaCajaActual === 'mostrador') renderGridAv(); });
 });
+
+// ---------- «⋯ Más» (Caja Mostrador): los botones que no caben en la fila salen en una ventanita ----------
+function cerrarMenuMasAv() {
+  const m = document.getElementById('menuMasAv');
+  if (m) m.remove();
+  document.removeEventListener('click', cerrarMenuMasAvFuera, true);
+  document.removeEventListener('keydown', escMenuMasAv, true);
+}
+function cerrarMenuMasAvFuera(e) {
+  const m = document.getElementById('menuMasAv');
+  if (m && !m.contains(e.target) && !e.target.closest('#btnMasAv')) cerrarMenuMasAv();
+}
+function escMenuMasAv(e) {
+  if (e.key === 'Escape' && document.getElementById('menuMasAv')) { e.preventDefault(); e.stopPropagation(); cerrarMenuMasAv(); }
+}
+function abrirMenuMasAv(ev) {
+  if (ev) ev.stopPropagation();
+  if (document.getElementById('menuMasAv')) { cerrarMenuMasAv(); return; }
+  const slot = document.getElementById('vmSlotAbajo');
+  if (!slot) return;
+  const m = document.createElement('div');
+  m.id = 'menuMasAv'; m.className = 'menu-mas-av'; m.setAttribute('role', 'menu');
+  slot.querySelectorAll('.atajo-extra').forEach((b) => {
+    if (b.hidden || b.style.display === 'none') return; // p. ej. Recargas apagado
+    const c = b.cloneNode(true);
+    c.removeAttribute('id'); c.classList.remove('atajo-extra'); c.setAttribute('role', 'menuitem');
+    c.addEventListener('click', cerrarMenuMasAv);
+    m.appendChild(c);
+  });
+  slot.appendChild(m);
+  document.addEventListener('click', cerrarMenuMasAvFuera, true);
+  document.addEventListener('keydown', escMenuMasAv, true);
+  const primero = m.querySelector('.btn'); if (primero) primero.focus();
+}

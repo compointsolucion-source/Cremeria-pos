@@ -9,6 +9,12 @@
 
   const NOVEDADES = [
     {
+      version: '1.3.8', fecha: '2026-12-11',
+      puntos: [
+        '🧹 <b>Caja Avanzada más ordenada:</b> en <b>Caja Mostrador</b> los botones quedan en una sola fila (Varios, Art. común, Borrar, Precios, Cambiar, Pendiente) y lo demás está en <b>⋯ Más</b>. En la vista Clásica los botones quedan parejos, todos del mismo tamaño.'
+      ]
+    },
+    {
       version: '1.3.7', fecha: '2026-12-11',
       puntos: [
         '👥 <b>Cambiar de usuario sin cerrar el programa:</b> al picar <b>Salir</b> ahora puedes elegir «Cambiar de usuario» (entra otra persona y el programa sigue abierto) o «Cerrar el programa».'

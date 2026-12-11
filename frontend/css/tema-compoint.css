@@ -152,7 +152,7 @@ html[data-color-tema="compoint"] .zona-total .btn-cobrar-grande { background: va
   }
   html[data-color-tema="compoint"] #vistaClasica > .barra-pestanas { grid-area: pest; }
   html[data-color-tema="compoint"] #vistaClasica > .barra-superior-avanzada { grid-area: busca; }
-  html[data-color-tema="compoint"] #vistaClasica > .barra-atajos { grid-area: atajos; }
+  html[data-color-tema="compoint"] #vistaClasica > .barra-atajos { grid-area: atajos; align-self: start; }
   html[data-color-tema="compoint"] #vistaClasica > .tabla-venta-wrap { grid-area: tabla; }
   html[data-color-tema="compoint"] #vistaClasica > .zona-total {
     grid-area: total; margin: 0 0 10px; flex-direction: column; align-items: stretch; justify-content: flex-start; padding: 18px 20px; border-radius: 12px; align-self: start;
@@ -164,11 +164,11 @@ html[data-color-tema="compoint"] .zona-total .btn-cobrar-grande { background: va
   html[data-color-tema="compoint"] #vistaClasica > .zona-total .btn-cobrar-grande { width: 100%; margin-top: 10px; min-height: 60px; font-size: 20px; }
   html[data-color-tema="compoint"] #vistaClasica > .zona-total .pista-teclas { white-space: normal; }
   html[data-color-tema="compoint"] #vistaClasica > .zona-inferior-btns {
-    grid-area: botones; margin: 0; flex-direction: column; flex-wrap: nowrap; gap: 0; align-self: start;
+    grid-area: botones; margin: 0; display: flex; flex-direction: column; flex-wrap: nowrap; gap: 0; align-self: start;
     background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 6px;
   }
   html[data-color-tema="compoint"] #vistaClasica > .zona-inferior-btns .btn {
-    background: transparent; border: 0; border-radius: 8px; justify-content: flex-start; min-height: 42px; font-size: 14.5px; width: 100%; text-align: left;
+    background: transparent; border: 0; border-radius: 8px; justify-content: flex-start; min-height: 42px; font-size: 14.5px; width: 100%; text-align: left; grid-column: auto;
   }
   html[data-color-tema="compoint"] #vistaClasica > .zona-inferior-btns .btn + .btn { border-top: 1px solid var(--fila-borde); border-radius: 0; }
   html[data-color-tema="compoint"] #vistaClasica > .zona-inferior-btns .btn:hover { background: var(--fila-hover); }
