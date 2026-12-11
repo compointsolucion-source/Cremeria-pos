@@ -1,0 +1,21 @@
+name: Probar llave de Coolify (solo lectura)
+
+# Revisa que la llave COOLIFY_TOKEN funciona: pide a Coolify la lista de nubes de Compoint Punto
+# (rama estable) y la muestra. NO actualiza ni reinicia nada.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Listar nubes de Compoint Punto
+        env:
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+        run: |
+          if [ -z "$COOLIFY_TOKEN" ]; then echo "::error::No está guardada la llave COOLIFY_TOKEN"; exit 1; fi
+          curl -fsS -H "Authorization: Bearer $COOLIFY_TOKEN" https://coolify.compoint.com.mx/api/v1/applications \
+            | jq -r '.[] | select((.git_repository // "" | ascii_downcase | test("cremeria-pos")) and (.git_branch == "estable")) | "NUBE " + .name + " (" + .uuid + ")"'
