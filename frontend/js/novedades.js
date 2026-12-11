@@ -9,6 +9,12 @@
 
   const NOVEDADES = [
     {
+      version: '1.3.6', fecha: '2026-12-10',
+      puntos: [
+        '🏬 <b>Gerente de sucursales:</b> el Jefe general, en <b>Equipo</b>, puede prender «Ver todas las sucursales» a un gerente. Ese gerente se cambia de una sucursal a otra (clic arriba en el nombre de la sucursal) y trabaja en cualquiera, sin tocar licencia, sucursales ni al dueño.'
+      ]
+    },
+    {
       version: '1.3.4', fecha: '2026-12-10',
       puntos: [
         '🏬 <b>Varias sucursales:</b> si tu licencia permite 2 o más, en <b>Admin → Licencia</b> aparece «Activar varias sucursales». Tu usuario pasa a Jefe general para crear sucursales y cambiarte de una a otra.',
