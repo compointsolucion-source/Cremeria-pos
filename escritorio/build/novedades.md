@@ -1,1 +1,1 @@
-- Gerente de sucursales: el Jefe general, en Equipo, puede prender «Ver todas las sucursales» a un gerente para que se cambie de una sucursal a otra y trabaje en cualquiera (sin tocar licencia, sucursales ni al dueño).
+- Cambiar de usuario sin cerrar el programa: al picar Salir puedes elegir «Cambiar de usuario» (el programa sigue abierto) o «Cerrar el programa».

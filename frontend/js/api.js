@@ -599,10 +599,42 @@ function avisoTurno({ titulo, sub, dato, botones, nota, cancelar }) {
   });
 }
 
+// "Cambiar de usuario": termina la sesión y regresa a la pantalla de entrada SIN cerrar el programa.
+async function cambiarDeUsuario() {
+  const token = getToken();
+  try {
+    if (token) {
+      const ctl = new AbortController();
+      const tope = setTimeout(() => ctl.abort(), 1500);
+      await fetch(`${API_URL}/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, signal: ctl.signal }).catch(() => {});
+      clearTimeout(tope);
+    }
+  } catch (e) { /* si no responde, igual cambia */ }
+  localStorage.removeItem('token');
+  localStorage.removeItem('usuario');
+  window.location.href = '/login.html';
+}
+
+// Al salir se pregunta: cambiar de usuario (el programa sigue abierto) o cerrar el programa.
+async function elegirComoSalir() {
+  const r = await avisoTurno({
+    titulo: '👋 ¿Qué quieres hacer?',
+    sub: 'Elige una opción.',
+    dato: '',
+    botones: [
+      { k: 'usuario', icono: '👥', clase: 'verde', texto: 'Cambiar de usuario', detalle: 'Sale tu sesión y entra otra persona. El programa sigue abierto.' },
+      { k: 'cerrar', icono: '⏻', clase: 'rojo', texto: 'Cerrar el programa', detalle: 'Se cierra Compoint Punto por completo.' }
+    ],
+    cancelar: 'Cancelar'
+  });
+  if (r === 'usuario') cambiarDeUsuario();
+  else if (r === 'cerrar') salirDelSistema();
+}
+
 // Botón "Salir" / cambio de usuario.
 async function salirConTurno() {
   const t = await turnoAbiertoDelUsuario();
-  if (!t) { salirDelSistema(); return; }
+  if (!t) { elegirComoSalir(); return; }
   const r = await avisoTurno({
     titulo: '🔒 Tu turno de caja sigue abierto',
     sub: '¿Qué quieres hacer antes de salir?',
@@ -615,7 +647,7 @@ async function salirConTurno() {
     nota: '⚠️ Si dejas el turno abierto, solo tú o un administrador podrán continuarlo.'
   });
   if (r === 'cerrar') window.location.href = '/admin/caja-turno.html?cerrar=salir';
-  else if (r === 'dejar') salirDelSistema();
+  else if (r === 'dejar') elegirComoSalir();
 }
 
 // Al entrar con un turno abierto: continuar o hacer el corte. Devuelve 'continuar' o 'cerrar'.

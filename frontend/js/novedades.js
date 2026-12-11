@@ -9,6 +9,12 @@
 
   const NOVEDADES = [
     {
+      version: '1.3.7', fecha: '2026-12-11',
+      puntos: [
+        '👥 <b>Cambiar de usuario sin cerrar el programa:</b> al picar <b>Salir</b> ahora puedes elegir «Cambiar de usuario» (entra otra persona y el programa sigue abierto) o «Cerrar el programa».'
+      ]
+    },
+    {
       version: '1.3.6', fecha: '2026-12-10',
       puntos: [
         '🏬 <b>Gerente de sucursales:</b> el Jefe general, en <b>Equipo</b>, puede prender «Ver todas las sucursales» a un gerente. Ese gerente se cambia de una sucursal a otra (clic arriba en el nombre de la sucursal) y trabaja en cualquiera, sin tocar licencia, sucursales ni al dueño.'
