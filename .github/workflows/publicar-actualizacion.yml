@@ -82,3 +82,23 @@ jobs:
           echo "Nubes a actualizar: $(echo "$APPS" | tr ',' '\n' | wc -l)"
           curl -fsS -H "Authorization: Bearer $COOLIFY_TOKEN" "$COOLIFY_URL/api/v1/deploy?uuid=$APPS&force=false" \
             | jq -r '.deployments[]? | "✔ " + (.resource_uuid // "") + " " + (.message // "")'
+
+  # La página compoint.com.mx/descargas/CompointPunto.exe se cambia sola al instalador nuevo.
+  # El archivo de la página (descargas/actualizar-instalador.php) baja el instalador OFICIAL de esta
+  # versión y revisa su huella SHA-512 contra latest.yml antes de ponerlo. No necesita llave.
+  actualizar-pagina:
+    needs: publicar
+    runs-on: ubuntu-latest
+    steps:
+      - name: Poner el instalador nuevo en la página
+        run: |
+          for intento in 1 2 3; do
+            R=$(curl -sS --max-time 600 https://compoint.com.mx/descargas/actualizar-instalador.php || echo "FALLO: sin respuesta")
+            echo "$R"
+            case "$R" in
+              LISTO*|AL\ DIA*) exit 0 ;;
+              ESPERA*|OCUPADO*) sleep 130 ;;
+              *) sleep 30 ;;
+            esac
+          done
+          echo "::warning::No se pudo poner el instalador nuevo en la página (se puede abrir a mano compoint.com.mx/descargas/actualizar-instalador.php)"
