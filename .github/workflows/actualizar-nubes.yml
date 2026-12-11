@@ -1,0 +1,29 @@
+# Botón manual: actualiza (Redeploy) todas las nubes de Compoint Punto que están en la rama estable.
+# Es el mismo paso que corre solo al publicar; sirve para repetirlo si algo falló.
+name: Actualizar nubes (Redeploy)
+on:
+  workflow_dispatch:
+jobs:
+  actualizar-nubes:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Redeploy de todas las nubes de Compoint Punto
+        env:
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+          COOLIFY_URL: https://coolify.compoint.com.mx
+        run: |
+          set -o pipefail
+          if [ -z "$COOLIFY_TOKEN" ]; then
+            echo "::warning::Falta la llave COOLIFY_TOKEN en GitHub: las nubes NO se actualizaron solas."
+            exit 0
+          fi
+          APPS=$(curl -fsS -H "Authorization: Bearer $COOLIFY_TOKEN" "$COOLIFY_URL/api/v1/applications" \
+            | jq -r '[.[] | select((.git_repository // "" | ascii_downcase | test("cremeria-pos")) and (.git_branch == "estable")) | .uuid] | join(",")')
+          if [ -z "$APPS" ]; then
+            echo "::warning::No se encontró ninguna nube de Compoint Punto en la rama estable."
+            exit 0
+          fi
+          echo "Nubes a actualizar: $(echo "$APPS" | tr ',' '\n' | wc -l)"
+          # Coolify nuevo solo acepta POST para hacer Redeploy.
+          curl -fsS -X POST -H "Authorization: Bearer $COOLIFY_TOKEN" "$COOLIFY_URL/api/v1/deploy?uuid=$APPS&force=false" \
+            | jq -r '.deployments[]? | "✔ " + (.resource_uuid // "") + " " + (.message // "")'

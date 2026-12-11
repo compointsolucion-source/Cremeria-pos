@@ -69,6 +69,7 @@ jobs:
           COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
           COOLIFY_URL: https://coolify.compoint.com.mx
         run: |
+          set -o pipefail
           if [ -z "$COOLIFY_TOKEN" ]; then
             echo "::warning::Falta la llave COOLIFY_TOKEN en GitHub: las nubes NO se actualizaron solas."
             exit 0
@@ -80,7 +81,8 @@ jobs:
             exit 0
           fi
           echo "Nubes a actualizar: $(echo "$APPS" | tr ',' '\n' | wc -l)"
-          curl -fsS -H "Authorization: Bearer $COOLIFY_TOKEN" "$COOLIFY_URL/api/v1/deploy?uuid=$APPS&force=false" \
+          # Coolify nuevo solo acepta POST para hacer Redeploy.
+          curl -fsS -X POST -H "Authorization: Bearer $COOLIFY_TOKEN" "$COOLIFY_URL/api/v1/deploy?uuid=$APPS&force=false" \
             | jq -r '.deployments[]? | "✔ " + (.resource_uuid // "") + " " + (.message // "")'
 
   # La página compoint.com.mx/descargas/CompointPunto.exe se cambia sola al instalador nuevo.
