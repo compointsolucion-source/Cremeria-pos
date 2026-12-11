@@ -39,6 +39,11 @@ router.get('/', verificarToken, requiereRol('jefe_general', 'dueno', 'gerente'),
 router.post('/', verificarToken, requiereRol('jefe_general', 'dueno', 'gerente'), async (req, res) => {
   try {
     const { nombre, usuario, password, rol, telefono } = req.body;
+    // «Ver todas las sucursales» (gerente de sucursales): solo lo puede dar el Jefe general y solo a un gerente.
+    const multi = req.body.multi_sucursal === true;
+    if (multi && (req.usuario.rol !== 'jefe_general' || rol !== 'gerente')) {
+      return res.status(403).json({ error: 'Solo el Jefe general puede dar a un gerente el permiso de ver todas las sucursales' });
+    }
     if (!nombre || !usuario || !password || !rol) {
       return res.status(400).json({ error: 'Todos los campos son requeridos' });
     }
@@ -57,10 +62,11 @@ router.post('/', verificarToken, requiereRol('jefe_general', 'dueno', 'gerente')
     const passwordHash = await bcrypt.hash(password, 10);
 
     const result = await pool.query(
-      `INSERT INTO usuarios (sucursal_id, nombre, usuario, password_hash, rol, activo, telefono)
-       VALUES ($1, $2, $3, $4, $5, true, $6)
-       RETURNING id, nombre, usuario, rol, activo, creado_en, telefono`,
-      [req.sucursalId, nombre, usuario, passwordHash, rol, telefono ? String(telefono).slice(0, 20) : null]
+      `INSERT INTO usuarios (sucursal_id, nombre, usuario, password_hash, rol, activo, telefono, permisos)
+       VALUES ($1, $2, $3, $4, $5, true, $6, $7::jsonb)
+       RETURNING id, nombre, usuario, rol, activo, creado_en, telefono, permisos`,
+      [req.sucursalId, nombre, usuario, passwordHash, rol, telefono ? String(telefono).slice(0, 20) : null,
+       JSON.stringify(multi ? { MULTI_SUCURSAL: true } : {})]
     );
 
     await registrarBitacora(pool, {
@@ -68,7 +74,7 @@ router.post('/', verificarToken, requiereRol('jefe_general', 'dueno', 'gerente')
       accion: 'crear_empleado',
       modulo: 'usuarios',
       referencia_id: result.rows[0].id,
-      valor_nuevo: { nombre, usuario, rol }
+      valor_nuevo: { nombre, usuario, rol, multi_sucursal: multi }
     });
 
     res.json(result.rows[0]);
@@ -93,6 +99,13 @@ router.put('/:id', verificarToken, requiereRol('jefe_general', 'dueno', 'gerente
       for (const [k, v] of Object.entries(req.body.permisos)) {
         if (TODOS_LOS_PERMISOS.includes(k) && typeof v === 'boolean') permisos[k] = v;
       }
+    }
+    // «Ver todas las sucursales»: solo el Jefe general lo da o lo quita, y solo a un gerente.
+    if (typeof req.body.multi_sucursal === 'boolean') {
+      if (req.usuario.rol !== 'jefe_general') {
+        return res.status(403).json({ error: 'Solo el Jefe general puede cambiar el permiso de ver todas las sucursales' });
+      }
+      permisos = { ...(permisos || {}), MULTI_SUCURSAL: req.body.multi_sucursal };
     }
 
     // Nombre y usuario: si vienen, no pueden quedar vacíos. El usuario no lleva espacios.
@@ -148,7 +161,8 @@ router.put('/:id', verificarToken, requiereRol('jefe_general', 'dueno', 'gerente
       modulo: 'usuarios',
       referencia_id: parseInt(req.params.id),
       valor_anterior: valorAnterior,
-      valor_nuevo: { nombre: result.rows[0].nombre, usuario: result.rows[0].usuario, rol: result.rows[0].rol, activo: result.rows[0].activo }
+      valor_nuevo: { nombre: result.rows[0].nombre, usuario: result.rows[0].usuario, rol: result.rows[0].rol, activo: result.rows[0].activo,
+        multi_sucursal: !!(result.rows[0].permisos && result.rows[0].permisos.MULTI_SUCURSAL === true) }
     });
 
     res.json(result.rows[0]);

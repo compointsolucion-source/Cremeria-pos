@@ -56,6 +56,9 @@
     .suc .botones .principal { flex: 1 1 100%; }
     .suc .botones .btn:not(.principal) { flex: 1; }
   }
+  /* Gerente de sucursales: solo elige con cuál trabajar */
+  .solo-operar .btn-nueva-pc, .solo-operar .boton-flotante, .solo-operar #panelForm, .solo-operar #cupo, .solo-operar #resumenGeneral { display: none !important; }
+  .solo-operar .columnas { grid-template-columns: 1fr !important; }
 </style>
 </head>
 <body>
@@ -105,11 +108,13 @@
 requiereLogin();
 
 const usuarioActual = getUsuario();
-if (!usuarioActual || usuarioActual.rol !== 'jefe_general') {
-  // Esta pantalla es exclusiva de jefe_general — cualquier otro rol no
-  // tiene nada que hacer aquí (su sucursal ya viene fija).
+// El jefe general administra las sucursales. El «Gerente de sucursales» (gerente con permiso de ver todas)
+// solo entra para elegir con cuál trabajar: no crea, no edita, no desactiva. Los demás roles no entran.
+const soloOperar = !!(usuarioActual && usuarioActual.rol !== 'jefe_general' && usuarioActual.multi_sucursal);
+if (!usuarioActual || (usuarioActual.rol !== 'jefe_general' && !soloOperar)) {
   window.location.href = 'dashboard.html';
 }
+if (soloOperar) document.body.classList.add('solo-operar');
 
 let sucursalesState = [];
 let topeSucursales = 0;
@@ -188,8 +193,22 @@ function pintarCupo() {
 function pintarLista() {
   const cont = document.getElementById('listaSucursales');
   if (!sucursalesState.length) { cont.innerHTML = '<div class="caja vacio">Sin sucursales todavía.</div>'; return; }
-  const actual = String(sucursalSeleccionada());
-  cont.innerHTML = sucursalesState.map((s) => {
+  // Gerente de sucursales: si no ha elegido, está en la suya.
+  const actual = String(sucursalSeleccionada() || (soloOperar ? usuarioActual.sucursal_id : ''));
+  const lista = soloOperar ? sucursalesState.filter((s) => s.activo) : sucursalesState;
+  cont.innerHTML = lista.map((s) => {
+    if (soloOperar) {
+      const esActual = String(s.id) === actual;
+      return `<div class="caja suc">
+      <div class="cabeza">
+        <div class="cuadro">🏬</div>
+        <div class="datos"><h3>${escapar(s.nombre)}</h3>
+          <small>${escapar(s.direccion || 'Sin dirección registrada')}</small></div>
+        <div class="etiquetas">${esActual ? '<span class="pill azul">📍 Operando aquí</span>' : ''}${String(s.id) === String(usuarioActual.sucursal_id) ? '<span class="pill verde">Mi sucursal</span>' : ''}</div>
+      </div>
+      <div class="botones">${esActual ? '<button class="btn es-actual principal" disabled>✔ Es la actual</button>' : `<button class="btn btn-primary principal" onclick="operarSucursal(${s.id})">▶ Operar esta sucursal</button>`}</div>
+    </div>`;
+    }
     const esActual = actual !== '' && String(s.id) === actual;
     const etiquetas = (s.activo ? '<span class="pill verde">● Activa</span>' : '<span class="pill rojo">Desactivada</span>')
       + (esActual ? '<span class="pill azul">📍 Operando aquí</span>' : '');
@@ -295,7 +314,7 @@ async function alternarActiva(id, nuevoValor) {
   }
 }
 
-cargarResumenGeneral();
+if (!soloOperar) cargarResumenGeneral();
 cargarSucursales();
 </script>
 <script src="../js/sidebar-nav.js"></script>

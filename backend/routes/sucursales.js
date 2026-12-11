@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const pool = require('../db');
-const { verificarToken, requiereRol } = require('../middleware/auth');
+const { verificarToken, requiereRol, esGerenteMultiSucursal } = require('../middleware/auth');
 const { registrarBitacora } = require('../utils/bitacora');
 
 // Tope de sucursales de ESTA instalación. No está fijo en el código: lo da la
@@ -11,7 +11,8 @@ const { limiteSucursales } = require('../utils/licencia');
 
 // Listar todas las sucursales — solo jefe_general tiene por qué ver esto
 // (el resto del personal ya opera fijo en la suya).
-router.get('/', verificarToken, requiereRol('jefe_general'), async (req, res) => {
+// También la ve el «Gerente de sucursales» (solo para elegir con cuál trabajar; no crea ni edita).
+router.get('/', verificarToken, (req, res, next) => (req.usuario.rol === 'jefe_general' || esGerenteMultiSucursal(req.usuario)) ? next() : res.status(403).json({ error: 'No tienes permiso para esta acción' }), async (req, res) => {
   try {
     const result = await pool.query('SELECT * FROM sucursales ORDER BY id ASC');
     res.json({ sucursales: result.rows, tope: await limiteSucursales() });

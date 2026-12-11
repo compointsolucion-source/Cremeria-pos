@@ -176,7 +176,7 @@ function usuarioTienePermisoSidebar(usuario, permiso, extra) {
 
 function itemVisibleSidebar(item, usuario, extra) {
   const rol = usuario ? usuario.rol : null;
-  if (item.soloJefeGeneral && rol !== 'jefe_general') return false;
+  if (item.soloJefeGeneral && rol !== 'jefe_general' && !(usuario && usuario.multi_sucursal)) return false;
   if (item.roles && !item.roles.includes(rol)) return false;
   if (rol && ROLES_ADMIN_SIDEBAR.includes(rol)) return true;
   if (!item.permiso) return true;
@@ -236,6 +236,8 @@ function construirSidebar() {
   const usuario = typeof getUsuario === 'function' ? getUsuario() : null;
   const extra = permisosExtraDelToken();
   const esJefeGeneral = !!(usuario && usuario.rol === 'jefe_general');
+  // El «Gerente de sucursales» (gerente con permiso de ver todas) también se cambia de sucursal.
+  const cambiaDeSucursal = esJefeGeneral || !!(usuario && usuario.multi_sucursal);
   const abiertosGuardados = gruposAbiertosGuardados();
 
   // Lo que SÍ ve esta persona, ya filtrado por su rol y permisos.
@@ -273,15 +275,15 @@ function construirSidebar() {
   // Solo jefe_general trabaja "parado" en una sucursal a la vez (el resto
   // de los roles ya la trae fija y no necesita ver esto). El link "Cambiar"
   // manda directo a Sucursales, donde también se elige con cuál operar.
-  const badgeSucursal = esJefeGeneral ? `
+  const badgeSucursal = cambiaDeSucursal ? `
     <a class="sidebar-badge-sucursal" href="${rutaSidebar('sucursales.html')}" title="Cambiar de sucursal">
       <span class="sidebar-icono">${svgIcono('sucursal', 15)}</span>
-      <span class="sidebar-texto">${escaparSidebar(localStorage.getItem('sucursal_seleccionada_nombre') || 'Elegir sucursal')}</span>
+      <span class="sidebar-texto">${escaparSidebar(localStorage.getItem('sucursal_seleccionada_nombre') || (esJefeGeneral ? 'Elegir sucursal' : 'Mi sucursal'))}</span>
     </a>
   ` : '';
 
   const nombreUsuario = usuario ? (usuario.nombre || usuario.usuario || '') : '';
-  const rolUsuario = usuario ? (NOMBRES_ROL_SIDEBAR[usuario.rol] || '') : '';
+  const rolUsuario = usuario ? (usuario.multi_sucursal ? 'Gerente de sucursales' : (NOMBRES_ROL_SIDEBAR[usuario.rol] || '')) : '';
 
   return `
     <div class="sidebar-overlay" id="sidebarOverlay" onclick="cerrarSidebarMovil()"></div>

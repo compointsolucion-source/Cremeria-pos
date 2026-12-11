@@ -121,7 +121,9 @@ router.post('/login', limitadorLogin, async (req, res) => {
         nombre: user.nombre,
         rol: user.rol,
         sucursal_id: user.sucursal_id,
-        nombre_mostrador: user.nombre_mostrador || null
+        nombre_mostrador: user.nombre_mostrador || null,
+        // Gerente con permiso de ver todas las sucursales (lo da el Jefe general en Equipo)
+        multi_sucursal: user.rol === 'gerente' && !!(user.permisos && user.permisos.MULTI_SUCURSAL === true)
       }
     });
   } catch (err) {

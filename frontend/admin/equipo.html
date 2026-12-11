@@ -86,6 +86,25 @@ requiereLogin();
 const rolNombres = { jefe_general: 'Jefe general', dueno: 'Dueño', gerente: 'Gerente', cajero: 'Cajero', mostrador: 'Mostrador', repartidor: 'Repartidor' };
 const ROLES_EDITABLES = ['mostrador', 'cajero', 'gerente', 'repartidor'];
 const esDueno = (u) => u.rol === 'dueno' || u.rol === 'jefe_general';
+// «Gerente de sucursales»: gerente con permiso de ver todas las sucursales. Solo el Jefe general lo da.
+const esMulti = (u) => u.rol === 'gerente' && !!(u.permisos && u.permisos.MULTI_SUCURSAL === true);
+const puedeDarMultiSucursal = !!(getUsuario() && getUsuario().rol === 'jefe_general');
+async function alternarMultiSucursal(id, valor, chk) {
+  const u = buscar(id);
+  if (!u) return;
+  const msg = valor
+    ? `¿Dar a ${u.nombre} permiso de ver y trabajar TODAS las sucursales? Será «Gerente de sucursales».`
+    : `¿Quitar a ${u.nombre} el permiso de ver todas las sucursales? Solo verá su sucursal.`;
+  if (!(await confirmarAccion(msg))) { chk.checked = !valor; return; }
+  try {
+    await apiFetch(`/usuarios/${id}`, { method: 'PUT', body: JSON.stringify({ multi_sucursal: valor }) });
+    mostrarToast(valor ? `${u.nombre} ahora ve todas las sucursales (que vuelva a entrar)` : `${u.nombre} ya solo ve su sucursal`, 'exito', 5000);
+  } catch (err) {
+    chk.checked = !valor;
+    mostrarToast(err.message, 'error');
+  }
+  cargarEquipo();
+}
 
 // Agrupados por tema, solo para que se vean ordenados en pantalla — el
 // backend es quien realmente los exige, esto es nada más presentación.
@@ -172,7 +191,7 @@ function pintarLista() {
     if (!u.activo) partes.push('desactivado');
     return `<div class="fila ${modo === 'editar' && selId === u.id ? 'sel' : ''} ${u.activo ? '' : 'apagada'}" onclick="seleccionar(${u.id})">
       <div class="avatar" style="background:${colorDe(u.nombre)}">${escapar(iniciales(u.nombre))}</div>
-      <div class="info"><b>${escapar(u.nombre)} <span class="rol-tag rol-${escapar(u.rol)}">${escapar(rolNombres[u.rol] || u.rol)}</span></b><small>${partes.join(' · ')}</small></div>
+      <div class="info"><b>${escapar(u.nombre)} <span class="rol-tag rol-${escapar(u.rol)}">${escapar(esMulti(u) ? 'Gerente de sucursales' : (rolNombres[u.rol] || u.rol))}</span></b><small>${partes.join(' · ')}</small></div>
       ${esDueno(u) ? '<span class="pill amarillo">Acceso total</span>'
         : `<input type="checkbox" class="interruptor" ${u.activo ? 'checked' : ''} title="${u.activo ? 'Desactivar' : 'Activar'}" onclick="event.stopPropagation()" onchange="alternarActivo(${u.id}, this.checked)">`}
     </div>`;
@@ -234,6 +253,11 @@ function pintarPanel() {
     </div></div>
     <div class="campo"><label>Rol</label>
       <div class="seg">${ROLES_EDITABLES.map((r) => `<button class="${u.rol === r ? 'activo' : ''}" onclick="elegirRol(${u.id}, '${r}')">${rolNombres[r]}</button>`).join('')}</div></div>
+    ${puedeDarMultiSucursal && u.rol === 'gerente' ? `
+    <div class="bloque blanco"><div class="interruptor-fila">
+      <div><b>🏬 Ver todas las sucursales</b><small>Gerente de sucursales: se cambia de una sucursal a otra y trabaja en cualquiera, como gerente. No toca licencia, sucursales ni al dueño. Entra otra vez para que le aparezca.</small></div>
+      <input type="checkbox" class="interruptor" id="chkMulti" ${esMulti(u) ? 'checked' : ''} onchange="alternarMultiSucursal(${u.id}, this.checked, this)">
+    </div></div>` : ''}
     ${esRepartidor ? bloqueRepartidor : `
     <div class="campo"><label for="mostradorNombre">Nombre que aparece en el mostrador</label>
       <input type="text" id="mostradorNombre" value="${escapar(u.nombre_mostrador || '')}" placeholder="Ej. Mostrador 1" maxlength="40" onkeydown="if (event.key === 'Enter') this.blur()" onchange="guardarMostrador(${u.id}, this)">

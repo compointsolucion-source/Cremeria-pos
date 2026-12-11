@@ -105,7 +105,35 @@ function requiereRol(...rolesPermitidos) {
 //   momento, vía ?sucursal_id=N o el header X-Sucursal-Id — así puede cambiar
 //   de sucursal sin cerrar sesión. Si no la indica, se corta aquí con un
 //   error claro en vez de dejar pasar una consulta sin filtro de sucursal.
+// «Gerente de sucursales»: un gerente al que el Jefe general le dio el permiso MULTI_SUCURSAL. Tiene su
+// sucursal de siempre, pero puede trabajar cualquier otra sucursal activa indicándola igual que el jefe general
+// (X-Sucursal-Id). Sus permisos son los de gerente (sin licencia, sin crear sucursales, sin tocar al dueño).
+function esGerenteMultiSucursal(usuario) {
+  return !!usuario && usuario.rol === 'gerente' && !!(usuario.permisos && usuario.permisos.MULTI_SUCURSAL === true);
+}
+const _sucursalesActivas = { ids: null, t: 0 };
+async function sucursalActivaExiste(id) {
+  if (!_sucursalesActivas.ids || Date.now() - _sucursalesActivas.t > 30000) {
+    const r = await pool.query('SELECT id FROM sucursales WHERE activo IS NOT FALSE');
+    _sucursalesActivas.ids = new Set(r.rows.map((f) => Number(f.id)));
+    _sucursalesActivas.t = Date.now();
+  }
+  return _sucursalesActivas.ids.has(Number(id));
+}
+
 function requiereSucursalId(req, res, next) {
+  if (esGerenteMultiSucursal(req.usuario)) {
+    const elegida = parseInt(req.query.sucursal_id || req.headers['x-sucursal-id'], 10);
+    if (!elegida || elegida === Number(req.usuario.sucursal_id)) {
+      req.sucursalId = req.usuario.sucursal_id;
+      return next();
+    }
+    return sucursalActivaExiste(elegida).then((ok) => {
+      if (!ok) return res.status(403).json({ error: 'Esa sucursal no existe o está desactivada' });
+      req.sucursalId = elegida;
+      next();
+    }).catch(() => res.status(500).json({ error: 'No se pudo revisar la sucursal' }));
+  }
   if (req.usuario.sucursal_id) {
     req.sucursalId = req.usuario.sucursal_id;
     return next();
@@ -168,4 +196,4 @@ function requierePermiso(permiso) {
 }
 
 module.exports = {
-  firmarSesion, inicioDeSesion, DURACION_SESION, datosActuales, _limpiarMemoriaActivos: () => _activos.clear(), verificarToken, requiereRol, requiereSucursalId, requierePermiso, tienePermiso, PERMISOS_BASE_POR_ROL, TODOS_LOS_PERMISOS };
+  esGerenteMultiSucursal, firmarSesion, inicioDeSesion, DURACION_SESION, datosActuales, _limpiarMemoriaActivos: () => _activos.clear(), verificarToken, requiereRol, requiereSucursalId, requierePermiso, tienePermiso, PERMISOS_BASE_POR_ROL, TODOS_LOS_PERMISOS };

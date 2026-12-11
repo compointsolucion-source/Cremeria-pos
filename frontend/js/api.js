@@ -423,7 +423,7 @@ async function apiFetch(endpoint, options = {}) {
   const headers = {
     'Content-Type': 'application/json',
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...(usuario && usuario.rol === 'jefe_general' && sucursalSeleccionada() ? { 'X-Sucursal-Id': sucursalSeleccionada() } : {}),
+    ...(usuario && (usuario.rol === 'jefe_general' || usuario.multi_sucursal) && sucursalSeleccionada() ? { 'X-Sucursal-Id': sucursalSeleccionada() } : {}),
     ...(options.headers || {})
   };
 
