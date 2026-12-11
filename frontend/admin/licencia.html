@@ -257,8 +257,8 @@ function pintarEstado(l) {
   if (l.codigo_invalido === 'equipo') av.push('<div class="aviso rojo separa">🔒 <b>El código guardado es de otra computadora.</b> Si cambiaste de equipo o reinstalaste, manda a Compoint el ID de este equipo para recibir uno nuevo.</div>');
   else if (l.codigo_invalido) av.push('<div class="aviso rojo separa">🔒 <b>El código guardado ya no se puede comprobar.</b> Pide uno nuevo a Compoint.</div>');
   // Dueño con licencia de 2 o más sucursales: puede volverse «Jefe general» para crear y cambiarse de sucursal.
-  if (usuario.rol === 'dueno' && l.control && Number(l.max_sucursales) > 1) {
-    av.push(`<div class="aviso verde separa" id="avisoVariasSucursales">🏬 <b>Tu licencia permite ${esc(l.max_sucursales)} sucursales.</b> Para crear las otras y cambiarte de una a otra, tu usuario tiene que ser <b>Jefe general</b>. Lo que ya capturaste se queda igual.
+  if (usuario.rol === 'dueno' && l.control && Number(l.limite_sucursales) > 1) {
+    av.push(`<div class="aviso verde separa" id="avisoVariasSucursales">🏬 <b>Tu licencia permite ${esc(l.limite_sucursales)} sucursales.</b> Para crear las otras y cambiarte de una a otra, tu usuario tiene que ser <b>Jefe general</b>. Lo que ya capturaste se queda igual.
       <div style="margin-top:10px;"><button class="btn btn-primary" id="btnVariasSucursales" type="button">🏬 Activar varias sucursales</button></div></div>`);
   }
   document.getElementById('avisos').innerHTML = av.join('');

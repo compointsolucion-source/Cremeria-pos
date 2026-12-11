@@ -38,8 +38,10 @@ router.get('/', verificarToken, async (req, res) => {
 // lo capturado sigue en su sucursal. Cierra su sesión (vuelve a entrar con la misma contraseña).
 router.post('/varias-sucursales', verificarToken, requiereRol('dueno'), async (req, res) => {
   try {
+    // El mismo número que se ve en «Sucursales permitidas»: el de la licencia o, en la computadora del cliente,
+    // el que se eligió al instalar (MAX_SUCURSALES).
     const est = await licencia.estado();
-    const limite = Number(est.control && est.max_sucursales) || 0;
+    const limite = est.control ? Number(await licencia.limiteSucursales()) || 0 : 0;
     if (limite < 2) {
       return res.status(403).json({ error: 'Tu licencia es para 1 sucursal. Pide a Compoint más sucursales y vuelve a intentar.' });
     }
