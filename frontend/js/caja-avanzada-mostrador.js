@@ -264,7 +264,9 @@ function renderGridAv() {
     kitsLista.map(k => tarjetaAv(k.imagen_url, k.nombre, '$' + parseFloat(k.precio_kit).toFixed(2), 'vm-b-kit', 'KIT', `vmAgregarKit(${k.id})`)).join('') +
     prodLista.map(p => {
       const esUnidad = p.tipo_venta === 'unidad';
-      return tarjetaAv(p.imagen_url, p.nombre, '$' + parseFloat(p.precio).toFixed(2) + (esUnidad ? '/pza' : '/kg'),
+      const esc = GRANEL.escalones(p); // de la cantidad más alta a la más baja
+      const promo = esc.length ? `<br><small class="vm-promo">🏷️ ${parseFloat(esc[esc.length - 1].min)}+ = $${esc[esc.length - 1].precio.toFixed(2)}</small>` : '';
+      return tarjetaAv(p.imagen_url, p.nombre, '$' + parseFloat(p.precio).toFixed(2) + (esUnidad ? '/pza' : '/kg') + promo,
         esUnidad ? 'vm-b-uni' : 'vm-b-peso', esUnidad ? 'PZA' : 'KG', `vmAgregarProducto(${p.id})`);
     }).join('');
   grid.innerHTML = html || '<p style="color:#888; padding:20px;">Sin productos para mostrar</p>';
@@ -281,7 +283,7 @@ function vmAgregarProducto(id) {
 function vmAgregarPiezas(p, cantidad) {
   const pest = pestanas[pestanaActivaIndex];
   if (!pest.ticketIdExistente) {
-    const existente = pest.carrito.find(it => it.tipo === 'producto' && it.producto_id === p.id && !it.descuento && it.precio_unitario === parseFloat(p.precio));
+    const existente = pest.carrito.find(it => it.tipo === 'producto' && it.producto_id === p.id && !it.descuento && !it.precio_manual && precioListaAv(it) === parseFloat(p.precio));
     if (existente) { existente.cantidad = (parseFloat(existente.cantidad) || 0) + cantidad; renderTablaVentaAvanzada(); return; }
   }
   agregarProductoAvanzada(p, cantidad);
@@ -310,7 +312,8 @@ function renderTicketAv() {
     const esKit = it.tipo === 'kit';
     const detalle = esKit ? 'Kit' : (it.tipo_venta === 'peso'
       ? GRANEL.detalle(it, '×')
-      : `${formatoCantidadAv(it)} × $${(parseFloat(it.precio_unitario) || 0).toFixed(2)}`);
+      : `${formatoCantidadAv(it)} × $${(parseFloat(it.precio_unitario) || 0).toFixed(2)}`)
+      + (it.precio_base !== undefined && !it.precio_manual && it.precio_unitario < it.precio_base ? ' 🏷️' : '');
     const lineaDesc = desc > 0
       ? `<small class="vm-desc">Descuento${it.descuento ? ' (' + escaparAv(it.descuento.motivo) + ')' : (it.descuento_motivo ? ' (' + escaparAv(it.descuento_motivo) + ')' : '')}: −$${desc.toFixed(2)}${it.descuento ? ` <a href="#" onclick="vmQuitarDescuentoItem(${idx}); return false;">quitar</a>` : ''}</small>`
       : '';

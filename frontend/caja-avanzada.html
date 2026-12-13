@@ -201,6 +201,8 @@
   .vm-card img, .vm-sinfoto { width: 100%; height: 88px; object-fit: cover; background: #EEF3EA; display: flex; align-items: center; justify-content: center; font-size: 38px; }
   .vm-nombre { padding: 8px 6px 2px; font-size: 13px; font-weight: 600; }
   .vm-precio { padding: 0 6px 8px; font-size: 12px; color: var(--muted, #555); }
+  .vm-promo { color: #E65100; font-weight: 700; }
+  .tag-escalon { font-size: 12px; }
   .vm-badge { position: absolute; top: 6px; right: 6px; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 8px; color: white; z-index: 1; }
   .vm-b-peso { background: #1565C0; } .vm-b-uni { background: #6A1B9A; } .vm-b-kit { background: #F9A825; }
   .vm-ticket { background: white; border-radius: 14px; padding: 14px; box-shadow: var(--shadow); display: flex; flex-direction: column; }
@@ -1256,8 +1258,28 @@ let filaTocadaAv = null;
 function buscarRenglonIgualAv(producto) {
   if (producto.tipo_venta === 'peso') return -1;
   return carritoActivo().findIndex(it => it.tipo === 'producto' && it.producto_id === producto.id && !it.descuento
-    && !(parseFloat(it.descuento_monto) > 0) && it.importe === undefined
-    && it.precio_unitario === parseFloat(producto.precio));
+    && !(parseFloat(it.descuento_monto) > 0) && it.importe === undefined && !it.precio_manual
+    && precioListaAv(it) === parseFloat(producto.precio));
+}
+
+// ---------- Precio escalonado (promociones por cantidad del producto) ----------
+// Precio de lista del renglón (sin escalón). Si no tiene escalones es su precio de siempre.
+function precioListaAv(it) {
+  return it.precio_base !== undefined ? parseFloat(it.precio_base) : parseFloat(it.precio_unitario);
+}
+// Pone en cada renglón el precio del escalón que alcanza su cantidad (igual que en Mostrador).
+// No toca renglones con precio puesto a mano (mayoreo) ni tickets ya guardados en el servidor.
+function aplicarEscalonesAv() {
+  const pest = pestanas[pestanaActivaIndex];
+  if (!pest || pest.ticketIdExistente) return;
+  pest.carrito.forEach(it => {
+    if (it.tipo !== 'producto' || it.precio_base === undefined || it.precio_manual) return;
+    const nuevo = GRANEL.precioPorVolumen({ precio: it.precio_base, promociones: it.promociones }, parseFloat(it.cantidad) || 0);
+    if (nuevo !== it.precio_unitario) {
+      it.precio_unitario = nuevo;
+      delete it.importe; // con otro precio, el importe exacto ya no aplica
+    }
+  });
 }
 
 // extra.importe = venta a granel POR IMPORTE: ese importe se cobra exacto (ver js/granel.js).
@@ -1273,6 +1295,12 @@ async function agregarProductoAvanzada(producto, cantidad, extra) {
     precio_unitario: parseFloat(producto.precio),
     existencia_referencia: producto.existencia_actual !== undefined ? producto.existencia_actual : null
   };
+  if (GRANEL.escalones(producto).length && !(extra && extra.importe > 0)) {
+    // Producto con precio escalonado: se guarda el precio de lista y sus escalones.
+    nuevoItem.precio_base = parseFloat(producto.precio);
+    nuevoItem.promociones = producto.promociones;
+    nuevoItem.precio_unitario = GRANEL.precioPorVolumen(producto, cantidad);
+  }
   if (extra && extra.importe > 0) nuevoItem.importe = extra.importe;
 
   const pestanaActual = pestanas[pestanaActivaIndex];
@@ -1351,6 +1379,7 @@ function escaparNombreAv(t) {
 function renderTablaVentaAvanzada() {
   // Tomar pedido (js/caja-avanzada-pedidos.js): lo capturado de un pedido se queda con su pestaña.
   if (window.CajaPedidos) CajaPedidos.revisarPestana();
+  aplicarEscalonesAv();
   const tbody = document.getElementById('tablaVentaAvanzada');
   let total = 0;
   // El renglón que se acaba de agregar o sumar queda elegido: + − y Supr actúan sobre él sin tocar nada.
@@ -1365,7 +1394,7 @@ function renderTablaVentaAvanzada() {
       <tr class="${clases}" onclick="seleccionarFilaAvanzada(${idx})">
         <td class="col-codigo">${escaparNombreAv(item.codigo_barras || '—')}</td>
         <td class="col-desc">${escaparNombreAv(item.nombre_producto)}</td>
-        <td class="numero">$${item.precio_unitario.toFixed(2)}</td>
+        <td class="numero">${item.precio_base !== undefined && !item.precio_manual && item.precio_unitario < item.precio_base ? '<span class="tag-escalon" title="Precio por cantidad">🏷️</span> ' : ''}$${item.precio_unitario.toFixed(2)}</td>
         <td class="col-cant">${item.cantidad}</td>
         <td class="numero col-importe">$${importe.toFixed(2)}</td>
         <td class="numero col-exist">${existenciaTexto}</td>
@@ -1594,6 +1623,8 @@ function aplicarMayoreoAvanzada() {
 
   const usandoMayoreo = item.precio_unitario === parseFloat(producto.precio_mayoreo);
   item.precio_unitario = usandoMayoreo ? parseFloat(producto.precio) : parseFloat(producto.precio_mayoreo);
+  if (usandoMayoreo) delete item.precio_manual; // vuelve al precio normal (y a su escalón, si tiene)
+  else item.precio_manual = true; // el mayoreo manda sobre el escalón
   delete item.importe; // con otro precio, el importe exacto de una venta por importe ya no aplica
   renderTablaVentaAvanzada();
   mostrarToast(usandoMayoreo ? 'Precio normal aplicado' : 'Precio de mayoreo aplicado', 'exito');

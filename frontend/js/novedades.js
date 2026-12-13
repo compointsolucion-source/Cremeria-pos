@@ -11,7 +11,8 @@
     {
       version: '1.3.8', fecha: '2026-12-11',
       puntos: [
-        '🧹 <b>Caja Avanzada más ordenada:</b> en <b>Caja Mostrador</b> los botones quedan en una sola fila (Varios, Art. común, Borrar, Precios, Cambiar, Pendiente) y lo demás está en <b>⋯ Más</b>. En la vista Clásica los botones quedan parejos, todos del mismo tamaño.'
+        '🧹 <b>Caja Avanzada más ordenada:</b> en <b>Caja Mostrador</b> los botones quedan en una sola fila (Varios, Art. común, Borrar, Precios, Cambiar, Pendiente) y lo demás está en <b>⋯ Más</b>. En la vista Clásica los botones quedan parejos, todos del mismo tamaño.',
+        '🏷️ <b>Precio escalonado en Caja Avanzada:</b> si un producto tiene precio por cantidad (ej. 3 o más a $37.80), Caja Avanzada ya lo cobra solo al llegar a esa cantidad, y en la tarjeta del producto se ve la promoción.'
       ]
     },
     {

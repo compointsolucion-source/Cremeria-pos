@@ -1,1 +1,2 @@
 - Caja Avanzada más ordenada: en Caja Mostrador los botones quedan en una sola fila y lo demás está en «⋯ Más». En la vista Clásica los botones quedan parejos.
+- Precio escalonado en Caja Avanzada: el precio por cantidad ya se cobra solo al llegar a la cantidad.
