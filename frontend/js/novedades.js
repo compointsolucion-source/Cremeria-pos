@@ -9,6 +9,13 @@
 
   const NOVEDADES = [
     {
+      version: '1.3.9', fecha: '2026-12-13',
+      puntos: [
+        '🔧 <b>Código de barras «ya está en uso»:</b> ya puedes dar de alta un producto con un código que antes era de un producto borrado, o el mismo producto en otra sucursal. Si el código sí lo tiene otro producto, ahora te dice cuál.',
+        '📷 Si la computadora no tiene cámara, ahora lo dice claro en español.'
+      ]
+    },
+    {
       version: '1.3.8', fecha: '2026-12-11',
       puntos: [
         '🧹 <b>Caja Avanzada más ordenada:</b> en <b>Caja Mostrador</b> los botones quedan en una sola fila (Varios, Art. común, Borrar, Precios, Cambiar, Pendiente) y lo demás está en <b>⋯ Más</b>. En la vista Clásica los botones quedan parejos, todos del mismo tamaño.',

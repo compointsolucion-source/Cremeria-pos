@@ -8,12 +8,15 @@
 // hacer. Se usa en los 3 lugares que activan la cámara para escanear
 // (Productos, Mostrador, Caja).
 function mensajeErrorCamara(err) {
-  const nombre = err && err.name;
+  // El lector de códigos a veces devuelve el error como TEXTO ("Error getting userMedia, error = NotFoundError: Requested device not found").
+  const texto = String((err && err.message) || err || '');
+  const nombre = (err && err.name) || (texto.match(/(NotAllowedError|PermissionDeniedError|NotFoundError|DevicesNotFoundError|NotReadableError|TrackStartError|OverconstrainedError)/) || [])[1]
+    || (/device not found/i.test(texto) ? 'NotFoundError' : undefined);
   if (nombre === 'NotAllowedError' || nombre === 'PermissionDeniedError') {
     return 'No diste permiso de cámara a este sitio. Toca el candado 🔒 junto a la dirección (o revisa los permisos de Cámara del navegador/app en los ajustes del dispositivo), actívala y vuelve a intentar.';
   }
   if (nombre === 'NotFoundError' || nombre === 'DevicesNotFoundError') {
-    return 'No se encontró ninguna cámara en este dispositivo.';
+    return 'No se encontró ninguna cámara en esta computadora. Usa el lector de código de barras o escribe el código a mano.';
   }
   if (nombre === 'NotReadableError' || nombre === 'TrackStartError') {
     return 'La cámara ya está siendo usada por otra aplicación. Ciérrala e intenta de nuevo.';

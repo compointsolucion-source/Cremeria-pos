@@ -316,8 +316,6 @@ ALTER TABLE "turnos" ADD CONSTRAINT "turnos_pkey" PRIMARY KEY (id);
 ALTER TABLE "usuarios" ADD CONSTRAINT "usuarios_pkey" PRIMARY KEY (id);
 ALTER TABLE "configuracion" ADD CONSTRAINT "configuracion_sucursal_id_key" UNIQUE (sucursal_id);
 ALTER TABLE "kit_productos" ADD CONSTRAINT "kit_productos_kit_id_producto_id_key" UNIQUE (kit_id, producto_id);
-ALTER TABLE "kits" ADD CONSTRAINT "kits_codigo_barras_key" UNIQUE (codigo_barras);
-ALTER TABLE "productos" ADD CONSTRAINT "productos_codigo_barras_key" UNIQUE (codigo_barras);
 ALTER TABLE "tickets" ADD CONSTRAINT "tickets_folio_key" UNIQUE (folio);
 ALTER TABLE "usuarios" ADD CONSTRAINT "usuarios_usuario_key" UNIQUE (usuario);
 ALTER TABLE "configuracion" ADD CONSTRAINT "configuracion_ancho_ticket_check" CHECK (((ancho_ticket)::text = ANY ((ARRAY['58mm'::character varying, '80mm'::character varying])::text[])));
@@ -390,3 +388,6 @@ CREATE INDEX IF NOT EXISTS idx_productos_codigo_barras ON public.productos USING
 CREATE INDEX IF NOT EXISTS idx_promociones_producto ON public.promociones USING btree (producto_id);
 CREATE INDEX IF NOT EXISTS idx_tickets_estado ON public.tickets USING btree (estado);
 CREATE INDEX IF NOT EXISTS idx_tickets_folio ON public.tickets USING btree (folio);
+-- Código de barras: único solo entre activos de la misma sucursal (ver migrations/028).
+CREATE UNIQUE INDEX IF NOT EXISTS productos_codigo_barras_sucursal_activo ON productos (sucursal_id, codigo_barras) WHERE activo = true AND codigo_barras IS NOT NULL AND codigo_barras <> '';
+CREATE UNIQUE INDEX IF NOT EXISTS kits_codigo_barras_sucursal_activo ON kits (sucursal_id, codigo_barras) WHERE activo = true AND codigo_barras IS NOT NULL AND codigo_barras <> '';

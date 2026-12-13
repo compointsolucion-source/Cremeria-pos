@@ -1,2 +1,2 @@
-- Caja Avanzada más ordenada: en Caja Mostrador los botones quedan en una sola fila y lo demás está en «⋯ Más». En la vista Clásica los botones quedan parejos.
-- Precio escalonado en Caja Avanzada: el precio por cantidad ya se cobra solo al llegar a la cantidad.
+- Código de barras «ya está en uso»: ya se puede dar de alta un producto con el código de uno borrado, o el mismo producto en otra sucursal. Si el código lo tiene otro producto, te dice cuál.
+- Si la computadora no tiene cámara, ahora lo dice claro en español.

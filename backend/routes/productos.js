@@ -106,7 +106,7 @@ router.post('/importar', verificarToken, requierePermiso('PRODUCTOS_CREAR'), asy
     const categoriasCache = {};
     categoriasExistentes.rows.forEach(c => { categoriasCache[c.nombre_lower] = c.id; });
 
-    const productosExistentes = await pool.query('SELECT id, codigo_barras, LOWER(nombre) AS nombre_lower FROM productos WHERE sucursal_id = $1', [req.sucursalId]);
+    const productosExistentes = await pool.query('SELECT id, codigo_barras, LOWER(nombre) AS nombre_lower FROM productos WHERE sucursal_id = $1 AND activo = true', [req.sucursalId]);
     const porCodigo = {}, porNombre = {};
     productosExistentes.rows.forEach(p => {
       if (p.codigo_barras) porCodigo[p.codigo_barras] = p.id;
@@ -435,7 +435,7 @@ router.post('/', verificarToken, requierePermiso('PRODUCTOS_CREAR'), async (req,
   } catch (err) {
     await conexion.query('ROLLBACK');
     console.error(err);
-    if (err.code === '23505') return res.status(400).json({ error: 'Ese código de barras ya está en uso' });
+    if (err.code === '23505') return res.status(400).json({ error: await mensajeCodigoRepetido(req.body.codigo_barras, req.sucursalId, req.params.id) });
     res.status(500).json({ error: 'Error al crear producto' });
   } finally {
     conexion.release();
@@ -483,7 +483,7 @@ router.put('/:id', verificarToken, async (req, res) => {
     res.json(result.rows[0]);
   } catch (err) {
     console.error(err);
-    if (err.code === '23505') return res.status(400).json({ error: 'Ese código de barras ya está en uso' });
+    if (err.code === '23505') return res.status(400).json({ error: await mensajeCodigoRepetido(req.body.codigo_barras, req.sucursalId, req.params.id) });
     res.status(500).json({ error: 'Error al actualizar producto' });
   }
 });
@@ -501,6 +501,18 @@ router.delete('/:id', verificarToken, requiereRol('jefe_general', 'dueno', 'gere
     res.status(500).json({ error: 'Error al eliminar producto' });
   }
 });
+
+// Mensaje claro cuando el código ya lo tiene otro producto ACTIVO de esta sucursal: dice cuál.
+async function mensajeCodigoRepetido(codigo, sucursalId, idPropio) {
+  try {
+    const r = await pool.query(
+      'SELECT nombre FROM productos WHERE codigo_barras = $1 AND sucursal_id = $2 AND activo = true AND id <> $3 LIMIT 1',
+      [codigo, sucursalId, Number(idPropio) || 0]
+    );
+    if (r.rows.length) return `Ese código de barras ya lo tiene el producto «${r.rows[0].nombre}». Búscalo en la lista y edítalo.`;
+  } catch (e) { /* si falla la consulta, se da el mensaje general */ }
+  return 'Ese código de barras ya está en uso';
+}
 
 module.exports = router;
 module.exports.gananciaDeImportacion = gananciaDeImportacion;
