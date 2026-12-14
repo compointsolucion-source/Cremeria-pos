@@ -1,2 +1,2 @@
-- Código de barras «ya está en uso»: ya se puede dar de alta un producto con el código de uno borrado, o el mismo producto en otra sucursal. Si el código lo tiene otro producto, te dice cuál.
-- Si la computadora no tiene cámara, ahora lo dice claro en español.
+- Sincronización más segura: cambiar el código de barras entre dos productos ya se sube bien a la nube.
+- Pedidos: si no se pueden cargar, ahora sale el aviso.

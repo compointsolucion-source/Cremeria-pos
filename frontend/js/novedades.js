@@ -9,6 +9,13 @@
 
   const NOVEDADES = [
     {
+      version: '1.3.10', fecha: '2026-12-13',
+      puntos: [
+        '🔄 <b>Sincronización más segura:</b> si en la computadora cambias el código de barras entre dos productos, ahora se sube bien a la nube.',
+        '📦 <b>Pedidos:</b> si no se pueden cargar los pedidos, ahora sale el aviso en vez de quedarse sin mostrar nada.'
+      ]
+    },
+    {
       version: '1.3.9', fecha: '2026-12-13',
       puntos: [
         '🔧 <b>Código de barras «ya está en uso»:</b> ya puedes dar de alta un producto con un código que antes era de un producto borrado, o el mismo producto en otra sucursal. Si el código sí lo tiene otro producto, ahora te dice cuál.',

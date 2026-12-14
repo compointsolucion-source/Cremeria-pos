@@ -369,11 +369,17 @@ router.post('/aplicar', autenticar, async (req, res) => {
           // ese otro registro está desactualizado respecto al local, así que se le libera el valor.
           let arreglado = false;
           if (e.code === '23505' && it.fila) {
-            const mt = /Key \(([^,()]+)\)=\((.*)\) already exists/.exec(e.detail || '');
-            if (mt && m.cols[it.t].includes(mt[1])) {
+            // Puede ser de una columna «Key (codigo)=(x)» o de varias «Key (sucursal_id, codigo_barras)=(1, x)»:
+            // se libera la ÚLTIMA columna (el código) del otro registro que tenga los mismos valores.
+            const mt = /Key \(([^()]+)\)=\((.*)\) already exists/.exec(e.detail || '');
+            const colsU = mt ? mt[1].split(',').map((x) => x.trim()) : [];
+            const valsU = mt ? (colsU.length === 1 ? [mt[2]] : mt[2].split(', ')) : [];
+            if (mt && colsU.length === valsU.length && colsU.every((col) => m.cols[it.t].includes(col))) {
+              const libre = colsU[colsU.length - 1];
+              const donde = colsU.map((col, k) => `${q(col)}::text = $${k + 1}`).join(' AND ');
               await c.query('SAVEPOINT libera');
               try {
-                await c.query(`UPDATE ${q(it.t)} SET ${q(mt[1])} = NULL WHERE ${q(mt[1])}::text = $1 AND ${q(m.pk[it.t])}::text <> $2`, [mt[2], it.pk]);
+                await c.query(`UPDATE ${q(it.t)} SET ${q(libre)} = NULL WHERE ${donde} AND ${q(m.pk[it.t])}::text <> $${colsU.length + 1}`, [...valsU, it.pk]);
                 await c.query('RELEASE SAVEPOINT libera');
                 await c.query('SAVEPOINT fila');
                 await c.query(sqlUpsert(m, it.t), [JSON.stringify([it.fila])]);

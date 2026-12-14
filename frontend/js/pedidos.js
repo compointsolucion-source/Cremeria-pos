@@ -166,7 +166,7 @@ const PT = (function () {
       vivo(true);
     } catch (err) {
       vivo(false);
-      if (!esErrorDeConexion || !esErrorDeConexion(err)) mostrarToast(err.message || 'No se pudieron cargar los pedidos', 'error');
+      if (typeof esErrorDeConexion !== 'function' || !esErrorDeConexion(err)) mostrarToast(err.message || 'No se pudieron cargar los pedidos', 'error');
     }
   }
 
