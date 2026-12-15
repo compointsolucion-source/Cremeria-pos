@@ -1,2 +1,1 @@
-- Sincronización más segura: cambiar el código de barras entre dos productos ya se sube bien a la nube.
-- Pedidos: si no se pueden cargar, ahora sale el aviso.
+- Promociones más fáciles: en Productos → 🏷️ ya puedes escribir «2 por $90» o el precio de cada pieza, y te dice cómo va a quedar.

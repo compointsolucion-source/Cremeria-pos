@@ -9,6 +9,12 @@
 
   const NOVEDADES = [
     {
+      version: '1.3.11', fecha: '2026-12-15',
+      puntos: [
+        '🏷️ <b>Promociones más fáciles:</b> en Productos → 🏷️ ya puedes escribir la promoción como la anuncias, por ejemplo «2 por $90». También puedes poner el precio de cada pieza. Antes de guardar te dice cómo va a quedar.'
+      ]
+    },
+    {
       version: '1.3.10', fecha: '2026-12-13',
       puntos: [
         '🔄 <b>Sincronización más segura:</b> si en la computadora cambias el código de barras entre dos productos, ahora se sube bien a la nube.',

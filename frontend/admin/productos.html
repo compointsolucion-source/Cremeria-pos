@@ -267,10 +267,20 @@
 
       <div id="listaEscalones" style="margin-bottom:14px;"></div>
 
-      <div class="fila-doble" style="display:flex; gap:8px; margin-bottom:8px;">
-        <input type="number" id="cantidadMinimaNueva" placeholder="A partir de (ej. 6)" step="0.01">
-        <input type="number" id="precioPromoNuevo" placeholder="Precio promo" step="0.01">
+      <p style="font-size:13px; font-weight:700; margin:0 0 6px;">Nueva promoción (ej. «2 por $90»)</p>
+      <div class="fila-doble" style="display:flex; gap:8px; margin-bottom:6px;">
+        <label style="flex:1; font-size:12px; color:#666;">Piezas (desde)
+          <input type="number" id="cantidadMinimaNueva" placeholder="Ej. 2" step="0.01" min="0" oninput="vistaPreviaEscalon()">
+        </label>
+        <label style="flex:1; font-size:12px; color:#666;">Precio $
+          <input type="number" id="precioPromoNuevo" placeholder="Ej. 90" step="0.01" min="0" oninput="vistaPreviaEscalon()">
+        </label>
       </div>
+      <div style="display:flex; gap:14px; font-size:13px; margin-bottom:6px;">
+        <label><input type="radio" name="tipoPrecioPromo" value="total" checked onchange="vistaPreviaEscalon()"> Por todas las piezas</label>
+        <label><input type="radio" name="tipoPrecioPromo" value="pieza" onchange="vistaPreviaEscalon()"> De cada pieza</label>
+      </div>
+      <p id="vistaEscalon" style="font-size:13px; min-height:18px; margin:0 0 8px; color:#2E7D32;"></p>
       <button class="btn btn-primary" style="width:100%;" onclick="agregarEscalon()">Agregar escalón</button>
       <button class="btn btn-secondary" style="width:100%; margin-top:8px;" onclick="cerrarModalPromociones()">Cerrar</button>
     </div>
@@ -728,7 +738,7 @@ async function cargarEscalones() {
       const margen = productoPromoActual.costo ? (parseFloat(e.precio_promocional) - parseFloat(productoPromoActual.costo)).toFixed(2) : 'N/D';
       return `
         <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 0; border-bottom:1px solid #EEE; font-size:14px;">
-          <span>${e.cantidad_minima}+ unidades → $${parseFloat(e.precio_promocional).toFixed(2)} <small style="color:#888;">(margen: $${margen})</small></span>
+          <span>Desde ${parseFloat(e.cantidad_minima)} → <b>$${parseFloat(e.precio_promocional).toFixed(2)} c/u</b> <small style="color:#888;">(${parseFloat(e.cantidad_minima)} por $${(parseFloat(e.precio_promocional) * parseFloat(e.cantidad_minima)).toFixed(2)}${margen !== 'N/D' ? ` · ganancia $${margen} c/u` : ''})</small></span>
           <button onclick="eliminarEscalon(${e.id})" style="background:none; border:none; color:#C62828; font-size:16px;">✕</button>
         </div>
       `;
@@ -738,11 +748,37 @@ async function cargarEscalones() {
   }
 }
 
-async function agregarEscalon() {
-  const cantidad_minima = parseFloat(document.getElementById('cantidadMinimaNueva').value || 0);
-  const precio_promocional = parseFloat(document.getElementById('precioPromoNuevo').value || 0);
+// Lee la promoción capturada. El precio puede ser «por todas las piezas» (2 por $90) o «de cada pieza» ($45 c/u);
+// al servidor siempre se manda el precio de cada pieza.
+function leerEscalonCapturado() {
+  const cantidad = parseFloat(document.getElementById('cantidadMinimaNueva').value || 0);
+  const precio = parseFloat(document.getElementById('precioPromoNuevo').value || 0);
+  const porTotal = (document.querySelector('input[name="tipoPrecioPromo"]:checked') || {}).value !== 'pieza';
+  const porPieza = cantidad > 0 && precio > 0 ? Math.round((porTotal ? precio / cantidad : precio) * 100) / 100 : 0;
+  return { cantidad, precio, porTotal, porPieza };
+}
 
-  if (cantidad_minima <= 0 || precio_promocional <= 0) { mostrarToast('Completa ambos campos con valores mayores a 0', 'error'); return; }
+function vistaPreviaEscalon() {
+  const el = document.getElementById('vistaEscalon');
+  const { cantidad, porPieza } = leerEscalonCapturado();
+  if (!(porPieza > 0)) { el.textContent = ''; return; }
+  const normal = parseFloat(productoPromoActual && productoPromoActual.precio) || 0;
+  const total = (porPieza * cantidad).toFixed(2);
+  if (normal && porPieza >= normal) {
+    el.style.color = '#C62828';
+    el.textContent = `Quedaría a $${porPieza.toFixed(2)} c/u, y debe ser menos que el precio normal ($${normal.toFixed(2)}).`;
+    return;
+  }
+  el.style.color = '#2E7D32';
+  el.textContent = `✓ Desde ${cantidad} piezas: $${porPieza.toFixed(2)} c/u (${cantidad} por $${total})` + (normal ? ` · normal $${(normal * cantidad).toFixed(2)}` : '');
+}
+
+async function agregarEscalon() {
+  const { cantidad, porPieza } = leerEscalonCapturado();
+  const cantidad_minima = cantidad;
+  const precio_promocional = porPieza;
+
+  if (cantidad_minima <= 0 || precio_promocional <= 0) { mostrarToast('Escribe las piezas y el precio (mayores a 0)', 'error'); return; }
 
   try {
     await apiFetch(`/promociones/${productoPromoActual.id}`, {
@@ -751,7 +787,8 @@ async function agregarEscalon() {
     });
     document.getElementById('cantidadMinimaNueva').value = '';
     document.getElementById('precioPromoNuevo').value = '';
-    mostrarToast('Escalón agregado', 'exito');
+    vistaPreviaEscalon();
+    mostrarToast(`Promoción guardada: desde ${cantidad_minima} a $${precio_promocional.toFixed(2)} c/u`, 'exito');
     cargarEscalones();
   } catch (err) {
     mostrarToast(err.message, 'error');
