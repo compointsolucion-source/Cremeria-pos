@@ -2639,6 +2639,36 @@ setInterval(enfocarBuscadorAv, 700);
   }
 }
 cargarCatalogoAvanzada();
+
+// Catálogo al día sin cerrar la caja: si en Productos cambian un precio o una promoción (escalón),
+// la caja lo toma sola al volver a esta ventana (máximo cada 20 s) y cada 2 minutos. Sin avisos.
+let ultimoRefrescoCatalogoAv = Date.now();
+async function refrescarCatalogoAv() {
+  if (window.__catalogoLocalEnUso || document.hidden) return;
+  if (Date.now() - ultimoRefrescoCatalogoAv < 20000) return;
+  ultimoRefrescoCatalogoAv = Date.now();
+  try {
+    const [prods, kits] = await Promise.all([apiFetch('/productos'), apiFetch('/kits')]);
+    catalogoAvanzada = prods; kitsAvanzada = kits;
+    guardarCatalogoLocal(catalogoAvanzada, kitsAvanzada);
+    // Los renglones del carrito toman las promociones nuevas (si no tienen precio puesto a mano).
+    const pest = pestanas[pestanaActivaIndex];
+    if (pest && !pest.ticketIdExistente) {
+      pest.carrito.forEach(it => {
+        if (it.tipo !== 'producto' || it.precio_manual || it.importe !== undefined) return;
+        const p = prods.find(x => x.id === it.producto_id);
+        if (!p) return;
+        if (GRANEL.escalones(p).length) { it.precio_base = parseFloat(p.precio); it.promociones = p.promociones; }
+        else if (it.precio_base !== undefined) { it.precio_unitario = it.precio_base; delete it.precio_base; delete it.promociones; }
+      });
+    }
+    renderTablaVentaAvanzada();
+    renderVistaMostrador();
+  } catch (e) { /* sin conexión: se queda el catálogo que ya tenía */ }
+}
+window.addEventListener('focus', refrescarCatalogoAv);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refrescarCatalogoAv(); });
+setInterval(() => { ultimoRefrescoCatalogoAv = 0; refrescarCatalogoAv(); }, 120000);
 // Si se estuvo trabajando con el catálogo guardado (nube dormida o sin internet), al despertar se carga el catálogo al día.
 window.addEventListener('nube-despierta', () => {
   if (window.__catalogoLocalEnUso) { window.__catalogoLocalEnUso = false; cargarCatalogoAvanzada(); }

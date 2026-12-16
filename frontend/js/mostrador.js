@@ -48,6 +48,24 @@ async function cargarDatos() {
   }
 }
 
+// Catálogo al día sin cerrar el Mostrador: si en Productos cambian un precio o una promoción,
+// se toma solo al volver a esta ventana (máximo cada 20 s) y cada 2 minutos. Sin avisos.
+let ultimoRefrescoCatalogo = Date.now();
+async function refrescarCatalogoMostrador() {
+  if (window.__catalogoLocalEnUso || document.hidden) return;
+  if (Date.now() - ultimoRefrescoCatalogo < 20000) return;
+  ultimoRefrescoCatalogo = Date.now();
+  try {
+    const [prods, ks] = await Promise.all([apiFetch('/productos'), apiFetch('/kits')]);
+    productos = prods; kits = ks;
+    guardarCatalogoLocal(productos, kits, categorias);
+    renderProductos();
+  } catch (e) { /* sin conexión: se queda el catálogo que ya tenía */ }
+}
+window.addEventListener('focus', refrescarCatalogoMostrador);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refrescarCatalogoMostrador(); });
+setInterval(() => { ultimoRefrescoCatalogo = 0; refrescarCatalogoMostrador(); }, 120000);
+
 function renderCategorias() {
   const cont = document.getElementById('categorias');
   cont.innerHTML = '';

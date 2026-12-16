@@ -44,6 +44,11 @@ router.post('/:producto_id', verificarToken, puedeEditarPrecios, async (req, res
       return res.status(400).json({ error: 'El precio promocional debe ser menor al precio normal del producto' });
     }
 
+    // Si ya había un escalón con esa misma cantidad, el nuevo lo REEMPLAZA (no se repite).
+    await pool.query(
+      'UPDATE promociones SET activo = false WHERE producto_id = $1 AND cantidad_minima = $2 AND activo = true',
+      [req.params.producto_id, cantidad_minima]
+    );
     const result = await pool.query(
       `INSERT INTO promociones (producto_id, cantidad_minima, precio_promocional) VALUES ($1, $2, $3) RETURNING *`,
       [req.params.producto_id, cantidad_minima, precio_promocional]

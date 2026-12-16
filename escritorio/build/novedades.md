@@ -1,1 +1,2 @@
-- Promociones más fáciles: en Productos → 🏷️ ya puedes escribir «2 por $90» o el precio de cada pieza, y te dice cómo va a quedar.
+- La caja se actualiza sola: los cambios de precio y promociones en Productos se ven en Caja Avanzada y Mostrador al volver a su ventana.
+- Una promoción con la misma cantidad que otra la reemplaza (ya no se repiten).
