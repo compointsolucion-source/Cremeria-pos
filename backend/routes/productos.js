@@ -110,7 +110,7 @@ router.post('/importar', verificarToken, requierePermiso('PRODUCTOS_CREAR'), asy
     const porCodigo = {}, porNombre = {};
     productosExistentes.rows.forEach(p => {
       if (p.codigo_barras) porCodigo[p.codigo_barras] = p.id;
-      porNombre[p.nombre_lower] = p.id;
+      porNombre[p.nombre_lower] = { id: p.id, codigo: p.codigo_barras || null };
     });
 
     const puedePrecios = tienePermiso(req.usuario, 'PRODUCTOS_PRECIO');
@@ -166,7 +166,17 @@ router.post('/importar', verificarToken, requierePermiso('PRODUCTOS_CREAR'), asy
 
           // Búsqueda en memoria (ya no en la base de datos) por código, y
           // si no, por nombre exacto.
-          let productoId = (codigo_barras && porCodigo[codigo_barras]) || porNombre[nombreLower] || null;
+          // Por nombre SOLO si no chocan los códigos: dos productos con el mismo nombre pero
+          // código distinto (ej. dos «CABLE CAL 12» de marcas distintas) son productos diferentes.
+          let productoId = (codigo_barras && porCodigo[codigo_barras]) || null;
+          let ponerCodigo = null;
+          if (!productoId && porNombre[nombreLower]) {
+            const mismoNombre = porNombre[nombreLower];
+            if (!codigo_barras || !mismoNombre.codigo) {
+              productoId = mismoNombre.id;
+              if (codigo_barras && !mismoNombre.codigo) ponerCodigo = codigo_barras; // le faltaba código: se le pone el del Excel
+            }
+          }
 
           const yaExistia = !!productoId;
           if (productoId) {
@@ -176,11 +186,17 @@ router.post('/importar', verificarToken, requierePermiso('PRODUCTOS_CREAR'), asy
                 precio_mayoreo = COALESCE($3, precio_mayoreo), categoria_id = COALESCE($4, categoria_id),
                 imagen_url = CASE WHEN (imagen_url IS NULL OR imagen_url = '') THEN COALESCE($6, imagen_url) ELSE imagen_url END,
                 tipo_venta = COALESCE($7, tipo_venta),
-                ganancia_porcentaje = COALESCE($8, ganancia_porcentaje)
+                ganancia_porcentaje = COALESCE($8, ganancia_porcentaje),
+                codigo_barras = COALESCE(codigo_barras, $9)
                WHERE id = $5`,
               [puedePrecios ? precio : null, puedePrecios ? precio_costo : null, puedePrecios ? precio_mayoreo : null,
-               categoria_id, productoId, imagen_url, tipoVentaExcel, puedePrecios ? gananciaDeImportacion(precio_costo, precio) : null]
+               categoria_id, productoId, imagen_url, tipoVentaExcel, puedePrecios ? gananciaDeImportacion(precio_costo, precio) : null,
+               ponerCodigo]
             );
+            if (ponerCodigo) {
+              porCodigo[ponerCodigo] = productoId;
+              porNombre[nombreLower] = { id: productoId, codigo: ponerCodigo };
+            }
             actualizados++;
           } else {
             const nuevoProducto = await conexion.query(
@@ -194,7 +210,7 @@ router.post('/importar', verificarToken, requierePermiso('PRODUCTOS_CREAR'), asy
             // repite este mismo código/nombre más adelante, se actualice
             // en vez de crear un duplicado dentro de la misma importación.
             if (codigo_barras) porCodigo[codigo_barras] = productoId;
-            porNombre[nombreLower] = productoId;
+            if (!porNombre[nombreLower]) porNombre[nombreLower] = { id: productoId, codigo: codigo_barras };
             creados++;
           }
 

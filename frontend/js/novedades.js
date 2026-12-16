@@ -12,7 +12,8 @@
       version: '1.3.12', fecha: '2026-12-16',
       puntos: [
         '🔄 <b>La caja se actualiza sola:</b> si cambias un precio o una promoción en Productos, Caja Avanzada y Mostrador lo toman al volver a su ventana, sin cerrarlas.',
-        '🏷️ Si guardas una promoción con la misma cantidad que otra, la nueva reemplaza a la anterior (ya no se repiten).'
+        '🏷️ Si guardas una promoción con la misma cantidad que otra, la nueva reemplaza a la anterior (ya no se repiten).',
+        '📥 <b>Importar de Excel / Eleventa:</b> dos productos con el mismo nombre pero distinto código ya se crean por separado (antes uno se encimaba en el otro y «faltaban» productos).'
       ]
     },
     {

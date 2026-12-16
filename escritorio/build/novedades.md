@@ -1,2 +1,3 @@
 - La caja se actualiza sola: los cambios de precio y promociones en Productos se ven en Caja Avanzada y Mostrador al volver a su ventana.
 - Una promoción con la misma cantidad que otra la reemplaza (ya no se repiten).
+- Importar de Excel / Eleventa: productos con el mismo nombre y distinto código ya se crean por separado.

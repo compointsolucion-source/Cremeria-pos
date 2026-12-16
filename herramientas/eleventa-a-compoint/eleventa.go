@@ -174,9 +174,25 @@ func leerProductos(e *Esquema, datos *Datos) error {
 			return err
 		}
 	}
+	// Eleventa nuevo guarda la existencia en INVENTARIO_BALANCES (una fila por producto y almacén)
+	// y deja PRODUCTOS.DINVENTARIO vacío. Si existe esa tabla se suma por producto.
+	saldos := map[int64]float64{}
+	if e.Existe("INVENTARIO_BALANCES") {
+		cb, pb, err := columnasDisponibles(e, "INVENTARIO_BALANCES", []string{"PRODUCTO_ID", "CANTIDAD_ACTUAL"}, nil)
+		if err != nil {
+			return err
+		}
+		if err := e.Filas("INVENTARIO_BALANCES", cb, func(f []any) {
+			if id, ok := clave(campo(f, pb, "PRODUCTO_ID")); ok {
+				saldos[id] += numero(campo(f, pb, "CANTIDAD_ACTUAL"), 3)
+			}
+		}); err != nil {
+			return err
+		}
+	}
 	cols, pos, err := columnasDisponibles(e, "PRODUCTOS",
 		[]string{"DESCRIPCION", "PVENTA"},
-		[]string{"CODIGO", "TVENTA", "PCOSTO", "PFINAL", "MAYOREO", "PMAYOREOFINAL", "DINVENTARIO", "DINVMINIMO",
+		[]string{"ID", "CODIGO", "TVENTA", "PCOSTO", "PFINAL", "MAYOREO", "PMAYOREOFINAL", "DINVENTARIO", "DINVMINIMO",
 			"DINVMAXIMO", "USA_INVENTARIO", "ES_KIT", "DEPT", "ELIMINADO_EN"})
 	if err != nil {
 		return err
@@ -219,6 +235,9 @@ func leerProductos(e *Esquema, datos *Datos) error {
 		existencia := 0.0
 		if usaInv {
 			existencia = numero(g("DINVENTARIO"), 3)
+			if id, ok := clave(g("ID")); ok && g("DINVENTARIO") == nil {
+				existencia = math.Round(saldos[id]*1000) / 1000 // Eleventa nuevo: saldo de INVENTARIO_BALANCES
+			}
 		}
 		if existencia < 0 {
 			av.Negativos++

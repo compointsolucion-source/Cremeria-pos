@@ -368,6 +368,22 @@ test('importar productos: con INVENTARIO_AJUSTAR la existencia cambia y queda en
   assert.deepEqual(r.json.errores, []);
 });
 
+test('importar productos: mismo nombre con código distinto crea dos productos (no se encima uno sobre otro)', async () => {
+  const r = await api('dueno', 'POST', '/api/productos/importar', { productos: [
+    { nombre: 'Cable Cal 12 Indiana', codigo_barras: 'CB-cable-1', precio: 1510, existencia: 0 },
+    { nombre: 'CABLE CAL 12 INDIANA', codigo_barras: 'CB-cable-2', precio: 1550, existencia: 3 },
+    { nombre: 'Sin codigo repetido', precio: 10 },
+    { nombre: 'sin codigo repetido', codigo_barras: 'CB-ponerle', precio: 11 }
+  ] });
+  assert.equal(r.status, 200, r.texto);
+  assert.equal(r.json.creados, 3, 'los dos cables son productos distintos; el de sin código se une');
+  const cables = await pool.query("SELECT codigo_barras, precio FROM productos WHERE codigo_barras IN ('CB-cable-1','CB-cable-2') AND activo ORDER BY codigo_barras");
+  assert.deepEqual(cables.rows.map((c) => [c.codigo_barras, Number(c.precio)]), [['CB-cable-1', 1510], ['CB-cable-2', 1550]]);
+  const unido = await uno("SELECT codigo_barras, precio FROM productos WHERE LOWER(nombre) = 'sin codigo repetido' AND activo");
+  assert.equal(unido.codigo_barras, 'CB-ponerle', 'al que no tenía código se le pone el del Excel');
+  assert.equal(Number(unido.precio), 11);
+});
+
 test('Open Food Facts: solo códigos de 8 a 14 números', async () => {
   for (const malo of ['abc', '1234567', '123456789012345', '1234abcd', '12345678%3F']) {
     const r = await api('dueno', 'GET', `/api/productos/buscar-externo/${malo}`);
