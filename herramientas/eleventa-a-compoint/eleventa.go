@@ -24,6 +24,7 @@ type Producto struct {
 	Minimo         float64
 	Maximo         *float64
 	Depto, Tipo    string
+	Escalones      string // precios por cantidad: "desde:precio; desde:precio" (ej. "2:45.00; 6:40.00")
 }
 
 type Cliente struct {
@@ -190,6 +191,10 @@ func leerProductos(e *Esquema, datos *Datos) error {
 			return err
 		}
 	}
+	escalones, err := leerEscalones(e)
+	if err != nil {
+		return err
+	}
 	cols, pos, err := columnasDisponibles(e, "PRODUCTOS",
 		[]string{"DESCRIPCION", "PVENTA"},
 		[]string{"ID", "CODIGO", "TVENTA", "PCOSTO", "PFINAL", "MAYOREO", "PMAYOREOFINAL", "DINVENTARIO", "DINVMINIMO",
@@ -258,6 +263,9 @@ func leerProductos(e *Esquema, datos *Datos) error {
 			Codigo: txt(g("CODIGO")), Nombre: nombre, Costo: numero(g("PCOSTO"), 2), Precio: precio,
 			Existencia: existencia, Minimo: numero(g("DINVMINIMO"), 3), Depto: depto, Tipo: tipo,
 		}
+		if c := txt(g("CODIGO")); c != "" {
+			p.Escalones = escalones[c]
+		}
 		if mayoreo != 0 {
 			m := mayoreo
 			p.Mayoreo = &m
@@ -275,6 +283,44 @@ func leerProductos(e *Esquema, datos *Datos) error {
 		datos.Productos = append(datos.Productos, x.p)
 	}
 	return nil
+}
+
+// leerEscalones: promociones por cantidad de Eleventa (PROMOCIONES_POR_CANTIDAD), por código de producto.
+// Se usa el precio con impuestos si viene (igual que el precio de venta) y se ordena de menor a mayor cantidad.
+func leerEscalones(e *Esquema) (map[string]string, error) {
+	res := map[string]string{}
+	if !e.Existe("PROMOCIONES_POR_CANTIDAD") {
+		return res, nil
+	}
+	cols, pos, err := columnasDisponibles(e, "PROMOCIONES_POR_CANTIDAD", []string{"PRODUCTO_CODIGO", "DESDE"},
+		[]string{"PRECIO_PROMOCION", "PRECIO_PROMOCION_CON_IMPUESTOS"})
+	if err != nil {
+		return nil, err
+	}
+	type esc struct{ desde, precio float64 }
+	porCodigo := map[string][]esc{}
+	if err := e.Filas("PROMOCIONES_POR_CANTIDAD", cols, func(f []any) {
+		codigo := txt(campo(f, pos, "PRODUCTO_CODIGO"))
+		desde := numero(campo(f, pos, "DESDE"), 3)
+		precio := numero(campo(f, pos, "PRECIO_PROMOCION_CON_IMPUESTOS"), 2)
+		if precio == 0 {
+			precio = numero(campo(f, pos, "PRECIO_PROMOCION"), 2)
+		}
+		if codigo != "" && desde > 0 && precio > 0 {
+			porCodigo[codigo] = append(porCodigo[codigo], esc{desde, precio})
+		}
+	}); err != nil {
+		return nil, err
+	}
+	for codigo, lista := range porCodigo {
+		sort.Slice(lista, func(i, j int) bool { return lista[i].desde < lista[j].desde })
+		partes := make([]string, 0, len(lista))
+		for _, x := range lista {
+			partes = append(partes, strconv.FormatFloat(x.desde, 'f', -1, 64)+":"+strconv.FormatFloat(x.precio, 'f', 2, 64))
+		}
+		res[codigo] = strings.Join(partes, "; ")
+	}
+	return res, nil
 }
 
 func leerClientes(e *Esquema, datos *Datos) error {
@@ -373,15 +419,15 @@ func esVerdadero1(v any) bool {
 
 func encabezadosProductos() []string {
 	return []string{"Código", "Producto", "P. Costo", "P. Venta", "P. Mayoreo", "Existencia",
-		"Inv. Mínimo", "Inv. Máximo", "Departamento", "Tipo de venta"}
+		"Inv. Mínimo", "Inv. Máximo", "Departamento", "Tipo de venta", "Escalones"}
 }
 
 func tablaProductos(ps []Producto) tablaExcel {
 	t := tablaExcel{
 		Hoja:        "Productos",
 		Encabezados: encabezadosProductos(),
-		Anchos:      []float64{18, 44, 12, 12, 12, 12, 12, 12, 22, 14},
-		Estilos:     []int{estiloTexto, 0, estiloDinero, estiloDinero, estiloDinero, 0, 0, 0, 0, 0},
+		Anchos:      []float64{18, 44, 12, 12, 12, 12, 12, 12, 22, 14, 22},
+		Estilos:     []int{estiloTexto, 0, estiloDinero, estiloDinero, estiloDinero, 0, 0, 0, 0, 0, estiloTexto},
 	}
 	for _, p := range ps {
 		var may, max any
@@ -391,7 +437,7 @@ func tablaProductos(ps []Producto) tablaExcel {
 		if p.Maximo != nil {
 			max = *p.Maximo
 		}
-		t.Filas = append(t.Filas, []any{p.Codigo, p.Nombre, p.Costo, p.Precio, may, p.Existencia, p.Minimo, max, p.Depto, p.Tipo})
+		t.Filas = append(t.Filas, []any{p.Codigo, p.Nombre, p.Costo, p.Precio, may, p.Existencia, p.Minimo, max, p.Depto, p.Tipo, p.Escalones})
 	}
 	return t
 }

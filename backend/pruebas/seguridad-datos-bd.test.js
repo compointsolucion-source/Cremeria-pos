@@ -384,6 +384,20 @@ test('importar productos: mismo nombre con código distinto crea dos productos (
   assert.equal(Number(unido.precio), 11);
 });
 
+test('importar productos: la columna Escalones crea los precios por cantidad (y la segunda vez los reemplaza)', async () => {
+  const fila = { nombre: 'Corona Familiar Excel', codigo_barras: 'CB-corona-esc', precio: 48, escalones: '2:45.00; 12:42.00; 24:50.00' };
+  const r = await api('dueno', 'POST', '/api/productos/importar', { productos: [fila] });
+  assert.equal(r.status, 200, r.texto);
+  assert.equal(r.json.escalones, 2);
+  assert.equal(r.json.escalones_omitidos, 1, '24:50 es más caro que el precio normal ($48)');
+  const r2 = await api('dueno', 'POST', '/api/productos/importar', { productos: [{ ...fila, escalones: '2:44.00' }] });
+  assert.equal(r2.status, 200, r2.texto);
+  const activos = await pool.query(
+    "SELECT pr.cantidad_minima, pr.precio_promocional FROM promociones pr JOIN productos p ON p.id = pr.producto_id WHERE p.codigo_barras = 'CB-corona-esc' AND pr.activo ORDER BY pr.cantidad_minima"
+  );
+  assert.deepEqual(activos.rows.map((x) => [Number(x.cantidad_minima), Number(x.precio_promocional)]), [[2, 44], [12, 42]]);
+});
+
 test('Open Food Facts: solo códigos de 8 a 14 números', async () => {
   for (const malo of ['abc', '1234567', '123456789012345', '1234abcd', '12345678%3F']) {
     const r = await api('dueno', 'GET', `/api/productos/buscar-externo/${malo}`);

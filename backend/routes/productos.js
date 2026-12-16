@@ -115,7 +115,7 @@ router.post('/importar', verificarToken, requierePermiso('PRODUCTOS_CREAR'), asy
 
     const puedePrecios = tienePermiso(req.usuario, 'PRODUCTOS_PRECIO');
     const puedeAjustarStock = tienePermiso(req.usuario, 'INVENTARIO_AJUSTAR');
-    let creados = 0, actualizados = 0, omitidos = 0;
+    let creados = 0, actualizados = 0, omitidos = 0, escalonesGuardados = 0, escalonesOmitidos = 0;
     const errores = [];
     const TAMANO_LOTE = 100;
 
@@ -245,6 +245,21 @@ router.post('/importar', verificarToken, requierePermiso('PRODUCTOS_CREAR'), asy
               );
             }
           }
+
+          // Columna opcional "Escalones" (precios por cantidad), ej. "2:45.00; 6:40.00".
+          // Solo con permiso de precios; cada escalón debe quedar más barato que el precio normal.
+          const escalonesFila = leerEscalonesTexto(fila.escalones);
+          if (escalonesFila.length && puedePrecios) {
+            const precioActual = parseFloat((await conexion.query('SELECT precio FROM productos WHERE id = $1', [productoId])).rows[0].precio);
+            for (const esc of escalonesFila) {
+              if (!(esc.precio < precioActual)) { escalonesOmitidos++; continue; }
+              await conexion.query('UPDATE promociones SET activo = false WHERE producto_id = $1 AND cantidad_minima = $2 AND activo = true', [productoId, esc.desde]);
+              await conexion.query('INSERT INTO promociones (producto_id, cantidad_minima, precio_promocional) VALUES ($1, $2, $3)', [productoId, esc.desde, esc.precio]);
+              escalonesGuardados++;
+            }
+          } else if (escalonesFila.length) {
+            escalonesOmitidos += escalonesFila.length;
+          }
         }
 
         await conexion.query('COMMIT');
@@ -262,10 +277,10 @@ router.post('/importar', verificarToken, requierePermiso('PRODUCTOS_CREAR'), asy
       usuario_id: req.usuario.id,
       accion: 'importar_productos',
       modulo: 'productos',
-      valor_nuevo: { total: productos.length, creados, actualizados, omitidos, lotes_fallidos: errores.length }
+      valor_nuevo: { total: productos.length, creados, actualizados, omitidos, escalones: escalonesGuardados, lotes_fallidos: errores.length }
     });
 
-    res.json({ creados, actualizados, omitidos, errores });
+    res.json({ creados, actualizados, omitidos, errores, escalones: escalonesGuardados, escalones_omitidos: escalonesOmitidos });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Error al importar el archivo. Revisa el archivo e inténtalo de nuevo.' });
@@ -530,5 +545,21 @@ async function mensajeCodigoRepetido(codigo, sucursalId, idPropio) {
   return 'Ese código de barras ya está en uso';
 }
 
+// Lee la columna "Escalones" del Excel: "2:45.00; 6:40.00" -> [{desde:2, precio:45}, {desde:6, precio:40}].
+// Acepta ";" o "|" entre escalones y ":" o "=" entre cantidad y precio. Lo que no se entienda se ignora.
+function leerEscalonesTexto(texto) {
+  if (texto === undefined || texto === null) return [];
+  const vistos = new Map();
+  for (const parte of String(texto).split(/[;|]/)) {
+    const m = /^\s*([0-9]+(?:[.,][0-9]+)?)\s*[:=]\s*\$?\s*([0-9]+(?:[.,][0-9]+)?)\s*$/.exec(parte);
+    if (!m) continue;
+    const desde = Math.round(parseFloat(m[1].replace(',', '.')) * 1000) / 1000;
+    const precio = Math.round(parseFloat(m[2].replace(',', '.')) * 100) / 100;
+    if (desde > 0 && precio > 0) vistos.set(desde, precio); // si se repite la cantidad, gana la última
+  }
+  return [...vistos].map(([desde, precio]) => ({ desde, precio })).sort((a, b) => a.desde - b.desde);
+}
+
 module.exports = router;
 module.exports.gananciaDeImportacion = gananciaDeImportacion;
+module.exports.leerEscalonesTexto = leerEscalonesTexto;

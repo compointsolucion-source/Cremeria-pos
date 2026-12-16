@@ -11,6 +11,9 @@ Programa: Eleventa-a-Compoint.exe  (esta en frontend/descargas; se compila con c
 QUE SE PASA
   Productos: codigo, nombre, costo, precio, mayoreo, existencia (inventario), minimo, maximo,
              departamento y si se vende "A Granel" o "Por Pieza".
+             Precios escalonados (promociones por cantidad de Eleventa) en la columna "Escalones",
+             asi: 2:45.00; 6:40.00  (desde 2 piezas a $45 c/u, desde 6 a $40 c/u).
+             La existencia se toma de la tabla de inventario de Eleventa nuevo (INVENTARIO_BALANCES).
   Clientes:  nombre, telefono, limite de credito y lo que deben (saldo).
 
 QUE NO SE PASA

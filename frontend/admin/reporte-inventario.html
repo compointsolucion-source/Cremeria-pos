@@ -555,7 +555,8 @@ async function importarExcel(evento) {
       stock_maximo: parsearNumeroExcel(fila['Inv. Máximo']),
       departamento: String(fila['Departamento'] || '').trim(),
       tipo_venta: tipoVentaDeExcel(fila['Tipo de venta'] || fila['Tipo Venta']),
-      imagen_url: String(fila['Imagen URL'] || '').trim()
+      imagen_url: String(fila['Imagen URL'] || '').trim(),
+      escalones: String(fila['Escalones'] || '').trim() // precios por cantidad, ej. "2:45.00; 6:40.00"
     }));
 
     const confirmado = await confirmarAccion(`Se van a procesar ${productos.length} filas del archivo. Los productos que ya existan (por código o nombre) se actualizarán; los nuevos se crearán. ¿Continuar?`);
@@ -575,7 +576,7 @@ async function importarExcel(evento) {
     const porcentaje = document.getElementById('porcentajeProgresoImportacion');
     contenedorProgreso.style.display = 'block';
 
-    let totalCreados = 0, totalActualizados = 0, totalOmitidos = 0;
+    let totalCreados = 0, totalActualizados = 0, totalOmitidos = 0, totalEscalones = 0, totalEscalonesOmitidos = 0;
     const erroresLotes = [];
 
     for (let i = 0; i < lotes.length; i++) {
@@ -589,6 +590,10 @@ async function importarExcel(evento) {
         totalCreados += resultado.creados;
         totalActualizados += resultado.actualizados;
         totalOmitidos += resultado.omitidos;
+        totalEscalones += resultado.escalones || 0;
+        totalEscalonesOmitidos += resultado.escalones_omitidos || 0;
+        // El servidor puede contestar bien pero con filas que no pudo guardar (ej. código repetido): se avisan.
+        (resultado.errores || []).forEach((e) => erroresLotes.push(e));
       } catch (errLote) {
         // Un lote que falla no debe tumbar los que ya se subieron — se
         // sigue con el resto y se reporta cuáles fallaron al final.
@@ -600,7 +605,9 @@ async function importarExcel(evento) {
     porcentaje.textContent = '100%';
     texto.textContent = 'Terminado';
 
-    mostrarToast(`Importación terminada: ${totalCreados} creados, ${totalActualizados} actualizados, ${totalOmitidos} omitidos (sin nombre)`, 'exito');
+    mostrarToast(`Importación terminada: ${totalCreados} creados, ${totalActualizados} actualizados, ${totalOmitidos} omitidos (sin nombre)`
+      + (totalEscalones ? ` · ${totalEscalones} precios escalonados` : '')
+      + (totalEscalonesOmitidos ? ` · ${totalEscalonesOmitidos} escalones no se pusieron (más caros que el precio normal o sin permiso)` : ''), 'exito');
     if (erroresLotes.length > 0) {
       mostrarToast(`⚠️ Algunos lotes no se pudieron importar: ${erroresLotes.join(' | ')}`, 'error');
     }
