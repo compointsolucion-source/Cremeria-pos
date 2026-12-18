@@ -9,6 +9,13 @@
 
   const NOVEDADES = [
     {
+      version: '1.3.14', fecha: '2026-12-17',
+      puntos: [
+        '⚡ <b>Cobrar es mucho más rápido:</b> al confirmar el pago la caja queda lista al instante para el siguiente cliente; el ticket se imprime y el cajón se abre solos, sin hacer esperar.',
+        '⚡ En Mostrador, al dar ticket la pantalla se limpia de inmediato. Si la impresora falla, el ticket ya quedó guardado y se avisa (se puede reimprimir).'
+      ]
+    },
+    {
       version: '1.3.13', fecha: '2026-12-17',
       puntos: [
         '⚡ <b>Caja más rápida:</b> en Caja Mostrador agregar productos es hasta 9 veces más rápido en negocios con muchos productos, y las fotos solo se cargan cuando se ven en pantalla (también en Mostrador).'

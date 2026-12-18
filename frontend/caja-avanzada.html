@@ -2049,6 +2049,9 @@ let configuracionCobrarAvanzada = null;
 function desgloseCobrarAv() { return AnticipoCobro.desglose(ticketParaCobrarAvanzada, totalNetoTicketAv(ticketParaCobrarAvanzada)); }
 function totalACobrarAhoraAv() { return AnticipoCobro.aCobrarAhora(desgloseCobrarAv()); }
 
+// El turno se pide en cuanto se abre el cobro (mientras el cajero escribe con cuánto le pagan),
+// así al confirmar ya no hay que esperar esa vuelta al servidor.
+let turnoPrecargadoAv = null;
 async function abrirModalCobrar(ticket) {
   ticketParaCobrarAvanzada = ticket;
   if (!configuracionCobrarAvanzada) {
@@ -2072,6 +2075,7 @@ async function abrirModalCobrar(ticket) {
   if (avisoAnt) { avisoAnt.innerHTML = AnticipoCobro.htmlDesglose(dAntModal); avisoAnt.style.cssText = dAntModal.hay ? 'display:block; margin:0 0 10px;' : 'display:none;'; }
   renderMetodosPagoModalCobrar();
   document.getElementById('modalCobrarAvanzada').style.display = 'flex';
+  turnoPrecargadoAv = ticket.offline ? null : apiFetch('/turnos/actual').catch(() => null);
 }
 
 function cerrarModalCobrarAvanzada() {
@@ -2361,7 +2365,14 @@ async function confirmarCobroAvanzada(sinTicket = false) {
 
   try {
     // Sin turno abierto: se abre una ventana para abrirlo y declarar el efectivo en caja.
-    const turno = ticketParaCobrarAvanzada.offline ? turnoDesdeCacheOffline() : await asegurarTurnoAbierto();
+    let turno = null;
+    if (ticketParaCobrarAvanzada.offline) turno = turnoDesdeCacheOffline();
+    else {
+      turno = turnoPrecargadoAv ? await turnoPrecargadoAv : null;
+      if (turno && typeof guardarCacheOffline === 'function') guardarCacheOffline('turno', turno);
+      if (!turno) turno = await asegurarTurnoAbierto(); // no había turno abierto: se pide abrirlo
+    }
+    turnoPrecargadoAv = null;
     if (!turno) return;
 
     const dAnt = desgloseCobrarAv();
@@ -2435,17 +2446,22 @@ async function confirmarCobroAvanzada(sinTicket = false) {
     if (resultadoPago.productos_agotados && resultadoPago.productos_agotados.length > 0) {
       mostrarToast(`⚠️ Se agotó el inventario de: ${resultadoPago.productos_agotados.join(', ')}`, 'error');
     }
-    // El cajón solo se abre si hay efectivo: con tarjeta, transferencia o fiado se queda cerrado (también sin ticket).
-    if (cobroAbreCajon(metodoPagoCobrarAvanzada, efectivoDeEsteCobro) && (sinTicket || (configuracionCobrarAvanzada || {}).cajon_abrir_automatico)) {
-      try { await abrirCajonDinero(); } catch (err) {
-        console.error('No se pudo abrir el cajón automáticamente:', err.message);
-        if (sinTicket) mostrarToast('No se pudo abrir el cajón: ' + err.message, 'error');
+    // La venta YA quedó guardada: se deja lista la caja para el siguiente cliente de inmediato.
+    // El cajón y el ticket impreso se hacen enseguida, pero sin hacer esperar al cajero.
+    const ticketImprimir = ticketParaCobrarAvanzada;
+    const abreCajon = cobroAbreCajon(metodoPagoCobrarAvanzada, efectivoDeEsteCobro) && (sinTicket || (configuracionCobrarAvanzada || {}).cajon_abrir_automatico);
+    (async () => {
+      // El cajón solo se abre si hay efectivo: con tarjeta, transferencia o fiado se queda cerrado (también sin ticket).
+      if (abreCajon) {
+        try { await abrirCajonDinero(); } catch (err) {
+          console.error('No se pudo abrir el cajón automáticamente:', err.message);
+          if (sinTicket) mostrarToast('No se pudo abrir el cajón: ' + err.message, 'error');
+        }
       }
-    }
-
+      if (!sinTicket) await imprimirTicketCobradoAvanzada(ticketImprimir, metodoParaTicket, recibidoEfectivoParaTicket, cambioParaTicket);
+      actualizarPanelUltimaVenta();
+    })();
     if (sinTicket) mostrarToast('Venta cobrada sin ticket', 'exito');
-    else await imprimirTicketCobradoAvanzada(ticketParaCobrarAvanzada, metodoParaTicket, recibidoEfectivoParaTicket, cambioParaTicket);
-    actualizarPanelUltimaVenta();
 
     // Cerrar el ticket ya cobrado: quita esta pestaña (o la vacía si es la única)
     if (pestanas.length === 1) {
@@ -2641,6 +2657,8 @@ setInterval(enfocarBuscadorAv, 700);
   }
 }
 cargarCatalogoAvanzada();
+// La configuración del cobro se carga desde ya (no al primer cobro), para que la ventana de cobrar abra al instante.
+apiFetch('/configuracion').then((c) => { if (!configuracionCobrarAvanzada) { configuracionCobrarAvanzada = c; guardarCacheOffline('config', c); } }).catch(() => {});
 
 // Catálogo al día sin cerrar la caja: si en Productos cambian un precio o una promoción (escalón),
 // la caja lo toma sola al volver a esta ventana (máximo cada 20 s) y cada 2 minutos. Sin avisos.

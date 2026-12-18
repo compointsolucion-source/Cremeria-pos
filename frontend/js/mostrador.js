@@ -719,10 +719,12 @@ async function generarTicket() {
     // El servidor devuelve los renglones en el mismo orden: se les pega si fueron a granel (para el ticket impreso).
     ticket.items = (ticket.items || []).map((it, n) => ({ ...it, tipo_venta: (carrito[n] && carrito[n].tipo_venta) || it.tipo_venta }));
 
-    await imprimirTicket(ticket);
+    // El ticket YA quedó guardado: se limpia la pantalla para el siguiente cliente sin esperar a la impresora.
+    // (Si la impresora falla, el ticket no se vuelve a crear; se puede reimprimir.)
     carrito = [];
     renderCarrito();
     mostrarToast(`Ticket ${ticket.folio} generado`, 'exito');
+    imprimirTicket(ticket).catch((e) => mostrarToast(`El ticket ${ticket.folio} se guardó, pero no se pudo imprimir: ${e.message}`, 'error'));
   } catch (err) {
     if (esErrorDeConexion(err) && typeof guardarVentaOffline === 'function') {
       await generarTicketSinInternet();

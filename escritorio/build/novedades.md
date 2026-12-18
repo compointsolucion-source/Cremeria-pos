@@ -1,1 +1,2 @@
-- Caja más rápida: agregar productos en Caja Mostrador es hasta 9 veces más rápido con muchos productos, y las fotos se cargan solo cuando se ven.
+- Cobrar es mucho más rápido: la caja queda lista al instante; el ticket se imprime y el cajón se abre sin hacer esperar.
+- En Mostrador, al dar ticket la pantalla se limpia de inmediato.
