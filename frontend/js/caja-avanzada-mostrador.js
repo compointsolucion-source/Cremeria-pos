@@ -238,16 +238,23 @@ function elegirCategoriaAv(c) {
 
 function tarjetaAv(imagen, nombre, precio, badgeClase, badgeTexto, onclick) {
   const foto = imagen
-    ? `<img src="${escaparAv(imagen)}" alt="" onerror="this.outerHTML='<div class=&quot;vm-sinfoto&quot;>🛒</div>'">`
+    ? `<img src="${escaparAv(imagen)}" alt="" loading="lazy" decoding="async" onerror="this.outerHTML='<div class=&quot;vm-sinfoto&quot;>🛒</div>'">`
     : '<div class="vm-sinfoto">🛒</div>';
   return `<div class="vm-card" onclick="${onclick}"><span class="vm-badge ${badgeClase}">${badgeTexto}</span>${foto}<div class="vm-nombre">${escaparAv(nombre)}</div><div class="vm-precio">${precio}</div></div>`;
 }
 
+// Para no volver a dibujar cientos de tarjetas en cada producto que se agrega al ticket:
+// solo se redibujan si cambió el catálogo (precios/promociones), la categoría o lo que se busca.
+let firmaGridAv = null;
 function renderGridAv() {
   const grid = document.getElementById('vmGrid');
   if (!grid) return;
   const campo = document.getElementById('campoCodigoProducto');
   const texto = campo ? campo.value.trim().toLowerCase() : '';
+  const firma = { cat: catalogoAvanzada, kits: kitsAvanzada, categoria: categoriaActivaAv, texto };
+  if (firmaGridAv && grid.childElementCount && firmaGridAv.cat === firma.cat && firmaGridAv.kits === firma.kits
+      && firmaGridAv.categoria === firma.categoria && firmaGridAv.texto === firma.texto) return;
+  firmaGridAv = firma;
   let kitsLista = [];
   let prodLista = [];
 

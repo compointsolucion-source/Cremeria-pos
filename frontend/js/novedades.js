@@ -9,6 +9,12 @@
 
   const NOVEDADES = [
     {
+      version: '1.3.13', fecha: '2026-12-17',
+      puntos: [
+        '⚡ <b>Caja más rápida:</b> en Caja Mostrador agregar productos es hasta 9 veces más rápido en negocios con muchos productos, y las fotos solo se cargan cuando se ven en pantalla (también en Mostrador).'
+      ]
+    },
+    {
       version: '1.3.12', fecha: '2026-12-16',
       puntos: [
         '🔄 <b>La caja se actualiza sola:</b> si cambias un precio o una promoción en Productos, Caja Avanzada y Mostrador lo toman al volver a su ventana, sin cerrarlas.',

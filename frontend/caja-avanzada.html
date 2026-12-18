@@ -197,6 +197,8 @@
   .vm-cat.kits { background: #F9A825; color: white; }
   .vm-grid { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); grid-auto-rows: max-content; gap: 12px; align-content: start; padding-bottom: 8px; }
   .vm-card { background: white; border-radius: 14px; overflow: hidden; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,0.08); text-align: center; user-select: none; position: relative; }
+  /* Con cientos de productos: el navegador solo dibuja las tarjetas que se ven en pantalla. */
+  .vm-card { content-visibility: auto; contain-intrinsic-size: auto 170px; }
   .vm-card:active { transform: scale(0.96); background: #E8F5E9; }
   .vm-card img, .vm-sinfoto { width: 100%; height: 88px; object-fit: cover; background: #EEF3EA; display: flex; align-items: center; justify-content: center; font-size: 38px; }
   .vm-nombre { padding: 8px 6px 2px; font-size: 13px; font-weight: 600; }

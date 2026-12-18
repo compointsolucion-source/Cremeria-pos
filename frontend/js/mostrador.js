@@ -112,7 +112,7 @@ function renderProductos() {
       card.className = 'producto-card';
       card.innerHTML = `
         <span class="badge-tipo badge-kit">KIT</span>
-        <img src="${escHtml(k.imagen_url || IMAGEN_RESPALDO)}" alt="${escHtml(k.nombre)}">
+        <img src="${escHtml(k.imagen_url || IMAGEN_RESPALDO)}" alt="${escHtml(k.nombre)}" loading="lazy" decoding="async">
         <div class="nombre">${escHtml(k.nombre)}</div>
         <div class="precio">$${parseFloat(k.precio_kit).toFixed(2)}</div>
       `;
@@ -125,7 +125,7 @@ function renderProductos() {
       card.className = 'producto-card';
       const badge = p.tipo_venta === 'unidad' ? '<span class="badge-tipo badge-unidad">PZA</span>' : '<span class="badge-tipo badge-peso">KG</span>';
       const precioLabel = p.tipo_venta === 'unidad' ? `$${parseFloat(p.precio).toFixed(2)}/pza` : `$${parseFloat(p.precio).toFixed(2)}/kg`;
-      card.innerHTML = `${badge}<img src="${escHtml(p.imagen_url || IMAGEN_RESPALDO)}" alt="${escHtml(p.nombre)}"><div class="nombre">${escHtml(p.nombre)}</div><div class="precio">${precioLabel}</div>`;
+      card.innerHTML = `${badge}<img src="${escHtml(p.imagen_url || IMAGEN_RESPALDO)}" alt="${escHtml(p.nombre)}" loading="lazy" decoding="async"><div class="nombre">${escHtml(p.nombre)}</div><div class="precio">${precioLabel}</div>`;
       card.onclick = () => seleccionarProducto(p);
       grid.appendChild(card);
     });
@@ -142,7 +142,7 @@ function renderProductos() {
       card.className = 'producto-card';
       card.innerHTML = `
         <span class="badge-tipo badge-kit">KIT</span>
-        <img src="${escHtml(k.imagen_url || IMAGEN_RESPALDO)}" alt="${escHtml(k.nombre)}">
+        <img src="${escHtml(k.imagen_url || IMAGEN_RESPALDO)}" alt="${escHtml(k.nombre)}" loading="lazy" decoding="async">
         <div class="nombre">${escHtml(k.nombre)}</div>
         <div class="precio">$${parseFloat(k.precio_kit).toFixed(2)}</div>
       `;
@@ -179,7 +179,7 @@ function renderProductos() {
     const avisoPromo = tienePromo ? `<div style="font-size:10px; color:#F9A825; font-weight:700;">🏷️ ${escHtml(p.promociones[0].cantidad_minima)}+ = $${parseFloat(p.promociones[0].precio_promocional).toFixed(2)}</div>` : '';
     card.innerHTML = `
       ${badge}
-      <img src="${escHtml(p.imagen_url || IMAGEN_RESPALDO)}" alt="${escHtml(p.nombre)}">
+      <img src="${escHtml(p.imagen_url || IMAGEN_RESPALDO)}" alt="${escHtml(p.nombre)}" loading="lazy" decoding="async">
       <div class="nombre">${escHtml(p.nombre)}</div>
       <div class="precio">${precioLabel}</div>
       ${avisoPromo}
