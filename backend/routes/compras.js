@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const pool = require('../db');
+const { esSupervisor } = require('../utils/seguridadCaja');
 const { verificarToken, requiereRol, requiereSucursalId, tienePermiso } = require('../middleware/auth');
 const { registrarBitacora } = require('../utils/bitacora');
 
@@ -103,7 +104,25 @@ router.post('/', verificarToken, requiereRol('jefe_general', 'dueno', 'gerente')
     const propios = await conexion.query('SELECT id FROM productos WHERE id = ANY($1::int[]) AND sucursal_id = $2', [idsProductos, req.sucursalId]);
     if (propios.rows.length !== idsProductos.length) return res.status(404).json({ error: 'Uno de los productos no existe en esta sucursal' });
 
+    // ¿Se pagó con dinero de la caja? Entonces sale de un turno abierto (queda como salida en el corte).
+    // Se usa el turno abierto de quien registra; si no tiene, el único turno abierto de la sucursal.
+    // Se busca dentro de la transacción y se bloquea (FOR UPDATE): así nadie cierra ese turno a la mitad.
+    let turnoCaja = null;
     await conexion.query('BEGIN');
+    if (req.body.pagado_con_caja === true) {
+      const abiertos = await conexion.query(
+        `SELECT id, usuario_id FROM turnos WHERE sucursal_id = $1 AND estado = 'abierto' ORDER BY (usuario_id = $2) DESC, id DESC FOR UPDATE`,
+        [req.sucursalId, req.usuario.id]
+      );
+      const propio = abiertos.rows.find((t) => Number(t.usuario_id) === Number(req.usuario.id));
+      if (propio) turnoCaja = propio;
+      else if (abiertos.rows.length === 1 && esSupervisor(req.usuario)) turnoCaja = abiertos.rows[0];
+      else {
+        await conexion.query('ROLLBACK');
+        if (abiertos.rows.length === 0) return res.status(409).json({ error: 'No hay ningún turno de caja abierto. Abre un turno o registra la compra como NO pagada con dinero de la caja.' });
+        return res.status(409).json({ error: 'Para sacar el dinero de la caja, regístrala desde la cuenta de quien tiene el turno abierto (o elige que NO se pagó con la caja).' });
+      }
+    }
 
     const total = items.reduce((sum, it) => sum + (Number(it.cantidad) * Number(it.costo_unitario)), 0);
 
@@ -154,12 +173,22 @@ router.post('/', verificarToken, requiereRol('jefe_general', 'dueno', 'gerente')
       );
     }
 
+    if (turnoCaja && total > 0) {
+      const prov = await conexion.query('SELECT nombre FROM proveedores WHERE id = $1', [Number(proveedor_id)]);
+      await conexion.query(
+        `INSERT INTO movimientos_caja (turno_id, usuario_id, tipo, monto, concepto) VALUES ($1, $2, 'egreso', $3, $4)`,
+        [turnoCaja.id, req.usuario.id, Math.round(total * 100) / 100, `Compra #${compra.id} a ${(prov.rows[0] && prov.rows[0].nombre) || 'proveedor'}`.slice(0, 200)]
+      );
+      await conexion.query('UPDATE compras SET pagado_caja_turno_id = $1 WHERE id = $2', [turnoCaja.id, compra.id]);
+      compra.pagado_caja_turno_id = turnoCaja.id;
+    }
+
     await registrarBitacora(conexion, {
       usuario_id: req.usuario.id,
       accion: 'registrar_compra',
       modulo: 'compras',
       referencia_id: compra.id,
-      valor_nuevo: { proveedor_id, total, num_items: items.length }
+      valor_nuevo: { proveedor_id, total, num_items: items.length, pagado_caja_turno_id: turnoCaja ? turnoCaja.id : null }
     });
 
     await conexion.query('COMMIT');

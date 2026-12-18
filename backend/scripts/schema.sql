@@ -46,7 +46,8 @@ CREATE TABLE "compras" (
   "proveedor_id" integer,
   "usuario_id" integer,
   "total" numeric(10,2) DEFAULT 0 NOT NULL,
-  "fecha" timestamp without time zone DEFAULT now()
+  "fecha" timestamp without time zone DEFAULT now(),
+  "pagado_caja_turno_id" integer
 );
 
 CREATE TABLE "configuracion" (
@@ -80,6 +81,7 @@ CREATE TABLE "configuracion" (
   "mixto_habilitado" boolean DEFAULT true NOT NULL,
   "credito_habilitado" boolean DEFAULT true NOT NULL,
   "cajon_abrir_automatico" boolean DEFAULT false NOT NULL,
+  "solo_caja_avanzada" boolean DEFAULT false NOT NULL,
   "promos_pantalla_turnos" jsonb DEFAULT '[]'::jsonb,
   "promos_intervalo_segundos" integer DEFAULT 10 NOT NULL,
   "promos_orden_aleatorio" boolean DEFAULT false NOT NULL,

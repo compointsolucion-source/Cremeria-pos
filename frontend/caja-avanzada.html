@@ -42,6 +42,9 @@
   .zona-inferior-btns > .btn:nth-last-child(2):nth-child(4n+3) { grid-column: span 2; }
   /* Caja Mostrador: una sola fila con lo principal y el resto en «⋯ Más» */
   .btn-mas-av { display: none !important; }
+  .desc-renglon { font-size: 12px; color: #C62828; font-weight: 700; }
+  .desc-total { font-size: 13px; color: #C62828; font-weight: 800; }
+  .desc-total:empty { display: none; }
   body.vista-mostrador #vmSlotAbajo { background: var(--surface, white); border-radius: 12px; padding: 6px; margin-top: 8px; display: flex; gap: 6px; box-shadow: var(--shadow); position: relative; flex: 0 0 auto; }
   body.vista-mostrador #vmSlotAbajo .barra-atajos, body.vista-mostrador #vmSlotAbajo .zona-inferior-btns { display: contents; }
   body.vista-mostrador #vmSlotAbajo .btn { flex: 1 1 auto; min-width: 0; min-height: 42px; margin: 0; padding: 4px 6px; font-size: 12.5px; gap: 4px; }
@@ -52,7 +55,7 @@
   .menu-mas-av .btn { justify-content: flex-start; text-align: left; min-height: 42px; font-size: 13.5px; margin: 0; width: 100%; }
   @media (min-width: 1100px) {
     body:not(.vista-mostrador) .barra-atajos { grid-template-columns: repeat(8, minmax(0, 1fr)); }
-    body:not(.vista-mostrador) .zona-inferior-btns { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+    body:not(.vista-mostrador) .zona-inferior-btns { grid-template-columns: repeat(8, minmax(0, 1fr)); }
     body:not(.vista-mostrador) .zona-inferior-btns > .btn:nth-last-child(2) { grid-column: auto; }
   }
 
@@ -348,6 +351,7 @@
       <button class="btn btn-secondary" onclick="ponerPendiente()">⏸️ F6 - Pendiente</button>
       <button class="btn btn-secondary atajo-dup" onclick="eliminarPestanaActual()">❌ Eliminar ticket</button>
       <button class="btn btn-secondary atajo-dup" onclick="asignarClienteAvanzada()" title="Asignar cliente">👤 Cliente</button>
+      <button class="btn btn-secondary atajo-dup" onclick="descuentoClasicaAv()" title="Descuento al producto elegido o a todo el ticket">🏷️ Descuento</button>
       <button class="btn btn-secondary atajo-extra" onclick="reimprimirUltimoTicketAvanzada()" title="Reimprimir el último ticket">🖨️ Reimprimir</button>
       <button class="btn btn-secondary atajo-extra" onclick="abrirHistorialVentas()" title="Ventas y devoluciones del día">📜 Ventas del día</button>
       <button class="btn btn-secondary atajo-extra" onclick="abrirCajonManualAvanzada()">🗄️ Abrir Cajón</button>
@@ -366,6 +370,7 @@
       </div>
       <div class="total-bloque">
         <span class="total-etiqueta">TOTAL</span>
+        <span class="desc-total" id="descVentaAvanzada"></span>
         <div class="total-grande" id="totalVentaAvanzada">$0.00</div>
         <button class="btn btn-primary btn-cobrar-grande" onclick="cobrarOPedidoAv()">💰 Cobrar</button>
       </div>
@@ -1395,7 +1400,7 @@ function renderTablaVentaAvanzada() {
     return `
       <tr class="${clases}" onclick="seleccionarFilaAvanzada(${idx})">
         <td class="col-codigo">${escaparNombreAv(item.codigo_barras || '—')}</td>
-        <td class="col-desc">${escaparNombreAv(item.nombre_producto)}</td>
+        <td class="col-desc">${escaparNombreAv(item.nombre_producto)}${descuentoItemAv(item) > 0 ? `<div class="desc-renglon">🏷️ Descuento −$${descuentoItemAv(item).toFixed(2)}${item.descuento && item.descuento.motivo ? ` (${escaparNombreAv(item.descuento.motivo)})` : ''}</div>` : ''}</td>
         <td class="numero">${item.precio_base !== undefined && !item.precio_manual && item.precio_unitario < item.precio_base ? '<span class="tag-escalon" title="Precio por cantidad">🏷️</span> ' : ''}$${item.precio_unitario.toFixed(2)}</td>
         <td class="col-cant">${item.cantidad}</td>
         <td class="numero col-importe">$${importe.toFixed(2)}</td>
@@ -1406,6 +1411,9 @@ function renderTablaVentaAvanzada() {
 
   const totalesVenta = totalesPestanaAv(pestanas[pestanaActivaIndex]);
   document.getElementById('totalVentaAvanzada').textContent = `$${totalesVenta.neto.toFixed(2)}`;
+  const descTotal = totalesVenta.descItems + totalesVenta.descTicket;
+  const etiquetaDesc = document.getElementById('descVentaAvanzada');
+  if (etiquetaDesc) etiquetaDesc.textContent = descTotal > 0 ? `Descuento −$${descTotal.toFixed(2)}` : '';
   document.getElementById('contadorArticulosAvanzada').textContent = carritoActivo().length;
   renderPestanas();
   renderVistaMostrador();
@@ -1956,9 +1964,15 @@ function construirTicketOfflineAv(pest) {
     mostrarToast('Sin internet no se pueden hacer descuentos de más del 15% (necesitan autorización). Quita o baja ese descuento.', 'error', 6000);
     return null;
   }
+  return { ...armarTicketLocalAv(pest), offline: true, folio: generarFolioOffline() };
+}
+
+// Ticket armado en pantalla (sin guardarlo en el servidor), con el mismo formato que el del servidor.
+function armarTicketLocalAv(pest) {
+  const t = totalesPestanaAv(pest);
   const r2 = (n) => (Math.round(n * 100) / 100).toFixed(2);
   return {
-    offline: true, id: null, folio: generarFolioOffline(),
+    id: null, folio: 'Nuevo',
     total: r2(t.bruto), descuento_monto: r2(t.descTicket),
     descuento_motivo: pest.descuentoTicket ? pest.descuentoTicket.motivo : null,
     items: pest.carrito.map(it => ({
@@ -2001,39 +2015,30 @@ async function irACobrarAvanzada() {
   if (carritoActivo().length === 0) { mostrarToast('Agrega al menos un producto', 'error'); return; }
 
   const pestanaActual = pestanas[pestanaActivaIndex];
-  let ticketCreado = null;
 
   try {
     let ticket;
     if (pestanaActual.ticketIdExistente) {
       // Ya es un ticket real guardado (vino de Mostrador) — se usa tal cual, sin duplicarlo.
       ticket = await apiFetch(`/tickets/folio/${encodeURIComponent(pestanaActual.nombre.replace('📥 ', ''))}`);
-    } else {
-      try {
-        ticket = await apiFetch('/tickets', { method: 'POST', body: JSON.stringify({ items: carritoActivo().map(itemParaServidorAv) }) });
-        ticketCreado = ticket;
-      } catch (errCrear) {
-        // Sin internet: la venta se arma aquí mismo y se guarda en esta computadora al cobrar.
-        if (!esErrorDeConexion(errCrear)) throw errCrear;
-        ticket = construirTicketOfflineAv(pestanaActual);
-        if (!ticket) return;
+      // Un ticket que se quedó guardado desde otro día: se avisa antes de cobrarlo (si no, cae en el corte de hoy).
+      const diaTicket = diaLocalAv(ticket.fecha_creacion);
+      if (diaTicket && diaTicket !== diaLocalAv(new Date())) {
+        const ok = await confirmarAccion(`⚠️ El ticket ${ticket.folio} es del ${diaTicket.split('-').reverse().join('/')}, no de hoy. Si lo cobras, la venta cuenta en el corte de HOY. ¿Cobrarlo de todas formas?`);
+        if (!ok) return;
       }
-      if (!ticket.offline && hayDescuentosPendientesAv(pestanaActual)) {
-        ticket = await aplicarDescuentosPendientesAv(ticket, pestanaActual);
+    } else {
+      // El ticket NO se guarda todavía: se arma aquí y se guarda solo al confirmar el pago.
+      // Así, si se cierra la ventana de cobro, no se queda un ticket abierto (ni se duplica al volver a cobrar).
+      if (navigator.onLine === false) {
+        ticket = construirTicketOfflineAv(pestanaActual); // sin internet: se cobra y se guarda en esta computadora
+        if (!ticket) return;
+      } else {
+        ticket = { ...armarTicketLocalAv(pestanaActual), provisional: true };
       }
     }
     await abrirModalCobrar(ticket);
   } catch (err) {
-    if (ticketCreado) {
-      // El ticket ya se creó pero un descuento no se pudo aplicar: la pestaña pasa a ser ese ticket guardado.
-      try {
-        const guardado = await apiFetch(`/tickets/folio/${encodeURIComponent(ticketCreado.folio)}`);
-        convertirPestanaEnTicketGuardadoAv(pestanaActual, guardado);
-        renderTablaVentaAvanzada();
-        mostrarToast(`No se pudo aplicar un descuento (${err.message}). El ticket ${ticketCreado.folio} quedó guardado: puedes cobrarlo o volver a aplicar el descuento.`, 'error');
-        return;
-      } catch (e2) { /* si tampoco se puede leer, se muestra el error original */ }
-    }
     mostrarToast(err.message, 'error');
   }
 }
@@ -2355,9 +2360,45 @@ async function abrirCajonManualAvanzada() {
 }
 
 // sinTicket = true: cobra igual y NO imprime el ticket (el cajón se abre solo si hay efectivo).
+// ---------- Descuentos en la vista Clásica (la vista Mostrador ya tiene sus botones) ----------
+async function descuentoClasicaAv() {
+  const p = pestanas[pestanaActivaIndex];
+  if (!p.carrito.length) { mostrarToast('Agrega al menos un producto', 'error'); return; }
+  const idx = filaSeleccionadaIndex;
+  const it = idx !== null ? p.carrito[idx] : null;
+  const botones = [];
+  if (it && it.tipo !== 'kit') {
+    botones.push(it.descuento
+      ? { k: 'quitarProd', icono: '↩️', texto: 'Quitar descuento del producto', detalle: it.nombre_producto }
+      : { k: 'producto', icono: '🏷️', texto: 'A este producto', detalle: it.nombre_producto, clase: 'verde' });
+  }
+  botones.push(p.descuentoTicket
+    ? { k: 'quitarTicket', icono: '↩️', texto: 'Quitar descuento del ticket', detalle: `Descuento: −$${descuentoTicketAv(p).toFixed(2)}` }
+    : { k: 'ticket', icono: '🧾', texto: 'A todo el ticket', detalle: `Total: $${totalesPestanaAv(p).neto.toFixed(2)}`, clase: it ? '' : 'verde' });
+  const k = await avisoTurno({
+    titulo: '🏷️ Descuento', sub: '¿A qué le aplicas el descuento?', dato: '',
+    botones, cancelar: 'Cancelar',
+    nota: it ? '' : 'Para descontar un solo producto, primero toca su renglón en la tabla.'
+  });
+  if (k === 'producto') await vmDescuentoItem(idx);
+  else if (k === 'ticket') await vmDescuentoTicket();
+  else if (k === 'quitarProd') vmQuitarDescuentoItem(idx);
+  else if (k === 'quitarTicket') vmQuitarDescuentoTicket();
+}
+
+// Día (AAAA-MM-DD) en la hora de México de una fecha del servidor o de ahora.
+function diaLocalAv(fecha) {
+  const d = fecha instanceof Date ? fecha : new Date(fecha);
+  if (isNaN(d)) return null;
+  return d.toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
+}
+
+// Ticket que se guardó en este cobro y todavía no se pagó (si algo falla, la pestaña pasa a ser ese ticket).
+let ticketCreadoEnCobroAv = null;
 async function confirmarCobroAvanzada(sinTicket = false) {
   // Si viene de un clic con el evento, no cuenta como "sin ticket"
   sinTicket = sinTicket === true;
+  ticketCreadoEnCobroAv = null;
   const boton = document.querySelector('#modalCobrarAvanzada .btn-primary');
   const botonSinTicket = document.getElementById('btnCobrarSinTicket');
   if (boton) { boton.disabled = true; boton.textContent = 'Procesando...'; }
@@ -2370,7 +2411,19 @@ async function confirmarCobroAvanzada(sinTicket = false) {
     else {
       turno = turnoPrecargadoAv ? await turnoPrecargadoAv : null;
       if (turno && typeof guardarCacheOffline === 'function') guardarCacheOffline('turno', turno);
-      if (!turno) turno = await asegurarTurnoAbierto(); // no había turno abierto: se pide abrirlo
+      if (!turno) {
+        try {
+          turno = await asegurarTurnoAbierto(); // no había turno abierto: se pide abrirlo
+        } catch (errTurno) {
+          // Se fue el internet: el ticket aún no se guardaba, así que se cobra sin internet (como antes).
+          if (!ticketParaCobrarAvanzada.provisional || !esErrorDeConexion(errTurno)) throw errTurno;
+          const off = construirTicketOfflineAv(pestanas[pestanaActivaIndex]);
+          if (!off) return;
+          ticketParaCobrarAvanzada = off;
+          turno = turnoDesdeCacheOffline();
+          if (!turno) throw new Error('Sin internet y sin turno guardado en esta computadora');
+        }
+      }
     }
     turnoPrecargadoAv = null;
     if (!turno) return;
@@ -2417,6 +2470,30 @@ async function confirmarCobroAvanzada(sinTicket = false) {
       cliente_id = clienteCobrarAvanzada.id;
     }
 
+    // Ticket armado en pantalla: se guarda AHORA (ya se confirmó el pago), se le ponen sus descuentos y se cobra.
+    if (ticketParaCobrarAvanzada.provisional) {
+      const pestCobro = pestanas[pestanaActivaIndex];
+      let creado = null;
+      try {
+        creado = await apiFetch('/tickets', { method: 'POST', body: JSON.stringify({ items: pestCobro.carrito.map(itemParaServidorAv) }) });
+      } catch (errCrear) {
+        if (!esErrorDeConexion(errCrear)) throw errCrear;
+        // Se fue el internet justo ahora: la venta se guarda en esta computadora (igual que sin internet).
+        const off = construirTicketOfflineAv(pestCobro);
+        if (!off) return;
+        if (metodoPagoCobrarAvanzada === 'credito') { mostrarToast('El fiado necesita internet', 'error'); return; }
+        ticketParaCobrarAvanzada = off;
+      }
+      if (creado) {
+        ticketCreadoEnCobroAv = creado;
+        if (hayDescuentosPendientesAv(pestCobro)) creado = await aplicarDescuentosPendientesAv(creado, pestCobro);
+        if (Math.abs(totalNetoTicketAv(creado) - totalNetoTicketAv(ticketParaCobrarAvanzada)) > 0.01) {
+          throw new Error(`El total quedó en $${totalNetoTicketAv(creado).toFixed(2)} (no $${totalNetoTicketAv(ticketParaCobrarAvanzada).toFixed(2)}). Revisa el ticket y vuelve a cobrar.`);
+        }
+        ticketParaCobrarAvanzada = creado;
+      }
+    }
+
     const efectivoDeEsteCobro = montoEfectivo; // lo que el cliente da en efectivo (antes del reparto por anticipo)
     // Pedido con anticipo: el ticket se registra por el TOTAL (lo que falta + el anticipo).
     let metodoParaGuardar = metodoPagoCobrarAvanzada;
@@ -2441,6 +2518,7 @@ async function confirmarCobroAvanzada(sinTicket = false) {
     } else {
       resultadoPago = await apiFetch(`/tickets/${ticketParaCobrarAvanzada.id}/pagar`, { method: 'POST', body: JSON.stringify(datosPago) });
     }
+    ticketCreadoEnCobroAv = null; // ya quedó pagado
 
     mostrarToast(resultadoPago.offline ? `🟠 Venta guardada SIN internet (folio ${ticketParaCobrarAvanzada.folio}). Se subirá sola.` : 'Pago procesado correctamente', 'exito', resultadoPago.offline ? 5000 : undefined);
     if (resultadoPago.productos_agotados && resultadoPago.productos_agotados.length > 0) {
@@ -2475,6 +2553,21 @@ async function confirmarCobroAvanzada(sinTicket = false) {
     renderTablaVentaAvanzada();
     cerrarModalCobrarAvanzada();
   } catch (err) {
+    if (ticketCreadoEnCobroAv) {
+      // El ticket ya se guardó pero no se pudo cobrar: la pestaña pasa a ser ese ticket guardado,
+      // así al volver a cobrar se usa el mismo (no se crea otro ni se queda uno abierto por ahí).
+      const folio = ticketCreadoEnCobroAv.folio;
+      ticketCreadoEnCobroAv = null;
+      try {
+        const guardado = await apiFetch(`/tickets/folio/${encodeURIComponent(folio)}`);
+        convertirPestanaEnTicketGuardadoAv(pestanas[pestanaActivaIndex], guardado);
+        renderPestanas();
+        renderTablaVentaAvanzada();
+        cerrarModalCobrarAvanzada();
+        mostrarToast(`No se pudo cobrar (${err.message}). El ticket ${folio} quedó guardado en esta pestaña: puedes cobrarlo de nuevo.`, 'error', 7000);
+        return;
+      } catch (e2) { /* si no se puede leer, se muestra el error original */ }
+    }
     mostrarToast('Error al cobrar: ' + err.message, 'error');
   } finally {
     const botonActual = document.querySelector('#modalCobrarAvanzada .btn-primary');

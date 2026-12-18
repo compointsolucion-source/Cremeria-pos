@@ -312,6 +312,9 @@ function renderTarjetas(data, ped) {
   const bajos = data.stock_bajo.length, agot = data.agotados.length;
   const usaPedidos = !!(ped && ped.usa);
   const nTickets = Number(data.ventas_hoy.num_tickets);
+  const nSinCosto = (data.utilidad_hoy && data.utilidad_hoy.productos_sin_costo) || 0;
+  // Los productos sin costo capturado no suman ganancia: se avisa para que la utilidad salga completa.
+  const avisoSinCosto = nSinCosto ? `<a class="l sec" style="color:#C77700;display:block" href="productos.html" title="Captura el costo de estos productos para que la utilidad salga completa">⚠️ ${nSinCosto} ${nSinCosto === 1 ? 'producto vendido no tiene' : 'productos vendidos no tienen'} costo</a>` : '';
   const ventas = `<div class="caja kpi"><div class="ic verde">💰</div><div><div class="v num">${dinero(data.ventas_hoy.total)}</div><div class="l">Ventas de hoy · ${nTickets} ${nTickets === 1 ? 'ticket' : 'tickets'}</div>${usaPedidos ? `<div class="l sec" title="Ganancia estimada con el costo registrado en cada producto">Utilidad estimada ${dinero(data.utilidad_hoy.ganancia)}</div>` : ''}</div></div>`;
   const stock = `<a class="caja kpi ${bajos + agot > 0 ? 'alerta' : ''}" href="inventario.html"><div class="ic ${bajos + agot > 0 ? 'rojo' : 'azul'}">📦</div><div><div class="v num">${bajos} <small class="kpi-uni">${bajos === 1 ? 'bajo' : 'bajos'}</small> · ${agot} <small class="kpi-uni">${agot === 1 ? 'agotado' : 'agotados'}</small></div><div class="l">Productos por surtir</div></div></a>`;
   let medio;
@@ -321,7 +324,7 @@ function renderTarjetas(data, ped) {
     medio = `<a class="caja kpi" href="../pedidos.html"><div class="ic azul">🛵</div><div><div class="v num">${r.pedidos_dia || 0}</div><div class="l">Pedidos de hoy · ${r.en_camino || 0} en camino</div></div></a>
       <a class="caja kpi" href="../pedidos.html"><div class="ic amarillo">💵</div><div><div class="v num naranja-t">${dinero(ped.porLiquidar)}</div><div class="l">Por liquidar${nReps ? ` (${nReps} ${nReps === 1 ? 'repartidor' : 'repartidores'})` : ''}</div></div></a>`;
   } else {
-    medio = `<div class="caja kpi"><div class="ic amarillo">📈</div><div><div class="v num verde-t">${dinero(data.utilidad_hoy.ganancia)}</div><div class="l" title="Ganancia estimada con el costo registrado en cada producto">Utilidad estimada de hoy</div></div></div>
+    medio = `<div class="caja kpi"><div class="ic amarillo">📈</div><div><div class="v num verde-t">${dinero(data.utilidad_hoy.ganancia)}</div><div class="l" title="Misma cuenta que el corte de caja: lo vendido menos el costo registrado en cada producto">Utilidad estimada de hoy</div>${avisoSinCosto}</div></div>
       <div class="caja kpi"><div class="ic rojo">📒</div><div><div class="v num naranja-t">${dinero(data.fiado_total)}</div><div class="l">Fiado por cobrar</div></div></div>`;
   }
   document.getElementById('tarjetasMetricas').innerHTML = ventas + medio + stock;

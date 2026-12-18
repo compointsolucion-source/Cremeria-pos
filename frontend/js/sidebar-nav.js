@@ -174,8 +174,20 @@ function usuarioTienePermisoSidebar(usuario, permiso, extra) {
   return (PERMISOS_BASE_SIDEBAR[usuario.rol] || []).includes(permiso);
 }
 
+// «Solo Caja Avanzada» (Configuración → Formas de pago): Caja y Mostrador se esconden para quien puede usar
+// Caja Avanzada, así nadie deja tickets de Mostrador sin cobrar. Se guarda en esta computadora para armar el
+// menú al instante; refrescarSoloCajaAvanzadaSidebar() lo pone al día con el servidor.
+const OCULTAS_SOLO_CAJA_AVANZADA = ['caja.html', 'mostrador.html'];
+function soloCajaAvanzadaSidebar() { return leerLocalSidebar('solo_caja_avanzada') === '1'; }
+function puedeCajaAvanzadaSidebar(usuario, extra) {
+  if (!usuario) return false;
+  if (ROLES_ADMIN_SIDEBAR.includes(usuario.rol)) return true;
+  return ['CAJA_ABRIR', 'CAJA_MOVIMIENTO', 'CAJA_CERRAR'].some((p) => usuarioTienePermisoSidebar(usuario, p, extra));
+}
+
 function itemVisibleSidebar(item, usuario, extra) {
   const rol = usuario ? usuario.rol : null;
+  if (OCULTAS_SOLO_CAJA_AVANZADA.includes(item.href) && soloCajaAvanzadaSidebar() && puedeCajaAvanzadaSidebar(usuario, extra)) return false;
   if (item.soloJefeGeneral && rol !== 'jefe_general' && !(usuario && usuario.multi_sucursal)) return false;
   if (item.roles && !item.roles.includes(rol)) return false;
   if (rol && ROLES_ADMIN_SIDEBAR.includes(rol)) return true;
@@ -414,7 +426,8 @@ function pantallaDeInicioSidebar(usuario) {
   const porRol = { mostrador: 'mostrador.html', cajero: 'caja.html', repartidor: 'repartidor.html', jefe_general: 'sucursales.html' };
   const extra = permisosExtraDelToken();
   const modulos = todosLosModulosSidebar();
-  const propia = porRol[usuario.rol] || 'dashboard.html';
+  let propia = porRol[usuario.rol] || 'dashboard.html';
+  if (OCULTAS_SOLO_CAJA_AVANZADA.includes(propia) && soloCajaAvanzadaSidebar() && puedeCajaAvanzadaSidebar(usuario, extra)) propia = 'caja-avanzada.html';
   const enMenu = modulos.find((it) => it.href === propia);
   if (!enMenu || itemVisibleSidebar(enMenu, usuario, extra)) return propia;
   const primero = modulos.find((it) => itemVisibleSidebar(it, usuario, extra));
@@ -424,7 +437,11 @@ function pantallaDeInicioSidebar(usuario) {
 const redirigiendoSinPermisoSidebar = (function resguardarPantallaSidebar() {
   if (pantallaPermitidaSidebar()) return false;
   const usuario = getUsuario();
-  try { sessionStorage.setItem('aviso_sin_permiso', 'No tienes permiso para entrar a esa pantalla. Te regresamos a tu pantalla de inicio.'); } catch (e) { /* sin almacenamiento */ }
+  // Caja o Mostrador escondidos por «Solo Caja Avanzada»: se pasa directo a Caja Avanzada, sin aviso de permisos.
+  const porSoloAvanzada = OCULTAS_SOLO_CAJA_AVANZADA.includes(paginaActual()) && soloCajaAvanzadaSidebar();
+  if (!porSoloAvanzada) {
+    try { sessionStorage.setItem('aviso_sin_permiso', 'No tienes permiso para entrar a esa pantalla. Te regresamos a tu pantalla de inicio.'); } catch (e) { /* sin almacenamiento */ }
+  }
   window.location.replace(rutaSidebar(pantallaDeInicioSidebar(usuario)));
   return true;
 })();
@@ -435,7 +452,21 @@ function mostrarAvisoSinPermisoSidebar() {
   if (aviso && typeof mostrarToast === 'function') mostrarToast(aviso, 'error', 6000);
 }
 
+// Pone al día «Solo Caja Avanzada» con la configuración de la sucursal. Si cambió y esta pantalla ya no
+// corresponde (ej. se abrió Caja), se manda a Caja Avanzada; el menú se ve con el cambio en la siguiente pantalla.
+function refrescarSoloCajaAvanzadaSidebar() {
+  if (typeof apiFetch !== 'function' || !leerLocalSidebar('token')) return;
+  apiFetch('/configuracion').then((c) => {
+    if (!c || typeof c.solo_caja_avanzada === 'undefined') return;
+    const nuevo = c.solo_caja_avanzada ? '1' : '0';
+    if (nuevo === (leerLocalSidebar('solo_caja_avanzada') || '0')) return;
+    guardarLocalSidebar('solo_caja_avanzada', nuevo);
+    if (!pantallaPermitidaSidebar()) window.location.replace(rutaSidebar(pantallaDeInicioSidebar(getUsuario())));
+  }).catch(() => { /* sin internet o sin sucursal elegida: se queda lo guardado */ });
+}
+
 if (!redirigiendoSinPermisoSidebar) {
   inicializarSidebar();
   mostrarAvisoSinPermisoSidebar(); // el aviso sale en la pantalla a la que se le regresó, no en la que se está cerrando
+  refrescarSoloCajaAvanzadaSidebar();
 }

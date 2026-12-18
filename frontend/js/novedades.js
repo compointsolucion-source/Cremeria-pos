@@ -9,6 +9,18 @@
 
   const NOVEDADES = [
     {
+      version: '1.3.15', fecha: '2026-12-18',
+      puntos: [
+        '🧾 <b>Ya no se quedan tickets abiertos:</b> en Caja Avanzada el ticket se guarda solo cuando se confirma el pago. Y si se cobra un ticket de otro día, se avisa antes.',
+        '📅 «Ventas del día» ya respeta el horario de México (antes salían ventas de la noche anterior).',
+        '📈 La utilidad del Inicio ya es la misma cuenta que el corte de caja, y avisa qué productos no tienen costo.',
+        '📊 <b>Historial por producto</b> en Inventario: cuánto entró, cuántas veces se vendió, mermas y devoluciones, por fechas.',
+        '🛒 Al registrar una compra se pregunta si se pagó con dinero de la caja; si sí, sale de la caja y cuadra el corte.',
+        '🖥️ Nueva opción en Configuración → Formas de pago: «Cobrar solo en Caja Avanzada» (esconde Caja y Mostrador).',
+        '🏷️ Descuentos también en la vista Clásica de Caja Avanzada, y botón «Cobrar sin ticket» en Caja.'
+      ]
+    },
+    {
       version: '1.3.14', fecha: '2026-12-17',
       puntos: [
         '⚡ <b>Cobrar es mucho más rápido:</b> al confirmar el pago la caja queda lista al instante para el siguiente cliente; el ticket se imprime y el cajón se abre solos, sin hacer esperar.',
@@ -145,6 +157,9 @@
   ];
 
   const CONSEJOS = [
+    'En <b>Inventario</b>, el botón <b>📊 Historial</b> de cada producto te dice cuánto compraste, cuántas veces se vendió y las mermas, por fechas.',
+    'Al registrar una <b>compra</b> con dinero de la caja, elige «Con dinero de la caja» y el corte cuadra solo.',
+    'Si en tu negocio todo se cobra en <b>Caja Avanzada</b>, en Configuración → Formas de pago activa «Cobrar solo en Caja Avanzada».',
     'En <b>Tienda en línea</b> imprimes un <b>cartel con tu QR</b> para pegarlo en el mostrador: tus clientes lo escanean y piden desde casa.',
     'En <b>Tienda en línea → ¿Cómo se ve tu tienda?</b> cambias el estilo de tu página y tus clientes lo ven al momento.',
     'En <b>Caja</b>, <b>F4</b> cobra el ticket que tienes abierto y <b>F2</b> abre la cámara para escanear.',

@@ -83,17 +83,28 @@ router.get('/resumen', verificarToken, async (req, res) => {
       [sucursalId, inicioHoy, finHoy]
     );
 
+    // Ganancia de hoy con la MISMA cuenta que el corte de caja (routes/turnos.js): lo vendido menos el
+    // costo capturado en cada producto, menos descuentos del ticket y lo perdido en devoluciones.
+    // Antes se usaba el promedio de las compras y no cuadraba con el corte.
     const gananciaHoy = !veDatosSensibles ? null : await pool.query(
-      `WITH costos_promedio AS (
-         SELECT producto_id, AVG(costo_unitario) AS costo_promedio FROM compra_detalle GROUP BY producto_id
-       )
-       SELECT
-         COALESCE(SUM(td.subtotal),0) AS ventas_productos,
-         COALESCE(SUM(td.cantidad * cp.costo_promedio),0) AS costo_estimado
-       FROM ticket_detalle td
-       JOIN tickets t ON td.ticket_id = t.id
-       LEFT JOIN costos_promedio cp ON td.producto_id = cp.producto_id
-       WHERE t.estado = 'pagado' AND t.sucursal_id = $1 AND t.fecha_pago BETWEEN $2 AND $3 AND td.tipo = 'producto'`,
+      `SELECT
+         (SELECT COALESCE(SUM(td.subtotal - COALESCE(td.descuento_monto,0)),0)
+            FROM ticket_detalle td JOIN tickets t ON td.ticket_id = t.id
+           WHERE t.estado = 'pagado' AND t.sucursal_id = $1 AND t.fecha_pago BETWEEN $2 AND $3) AS ventas_productos,
+         (SELECT COALESCE(SUM(CASE WHEN p.precio_costo > 0 THEN (td.subtotal - COALESCE(td.descuento_monto,0)) - p.precio_costo * td.cantidad ELSE 0 END),0)
+            FROM ticket_detalle td JOIN tickets t ON td.ticket_id = t.id LEFT JOIN productos p ON p.id = td.producto_id
+           WHERE t.estado = 'pagado' AND t.sucursal_id = $1 AND t.fecha_pago BETWEEN $2 AND $3) AS ganancia_renglones,
+         (SELECT COUNT(DISTINCT COALESCE(td.producto_id::text, td.nombre_producto))
+            FROM ticket_detalle td JOIN tickets t ON td.ticket_id = t.id LEFT JOIN productos p ON p.id = td.producto_id
+           WHERE t.estado = 'pagado' AND t.sucursal_id = $1 AND t.fecha_pago BETWEEN $2 AND $3
+             AND td.tipo <> 'kit' AND (p.precio_costo IS NULL OR p.precio_costo <= 0)) AS sin_costo,
+         (SELECT COALESCE(SUM(descuento_monto),0) FROM tickets
+           WHERE estado = 'pagado' AND sucursal_id = $1 AND fecha_pago BETWEEN $2 AND $3) AS desc_tickets,
+         (SELECT COALESCE(SUM(dd.monto_devuelto - CASE WHEN p.precio_costo > 0 THEN p.precio_costo * dd.cantidad_devuelta ELSE dd.monto_devuelto END),0)
+            FROM devolucion_detalle dd JOIN devoluciones dv ON dv.id = dd.devolucion_id
+            JOIN ticket_detalle d ON d.id = dd.ticket_detalle_id JOIN tickets t ON t.id = d.ticket_id
+            LEFT JOIN productos p ON p.id = d.producto_id
+           WHERE t.sucursal_id = $1 AND dv.fecha BETWEEN $2 AND $3) AS perdida_devoluciones`,
       [sucursalId, inicioHoy, finHoy]
     );
 
@@ -170,9 +181,14 @@ router.get('/resumen', verificarToken, async (req, res) => {
 
     let utilidad = { ventas_productos: null, costo_estimado: null, ganancia: null };
     if (veDatosSensibles) {
-      const ventasProductos = parseFloat(gananciaHoy.rows[0].ventas_productos);
-      const costoEstimado = parseFloat(gananciaHoy.rows[0].costo_estimado);
-      utilidad = { ventas_productos: ventasProductos, costo_estimado: costoEstimado, ganancia: ventasProductos - costoEstimado };
+      const g = gananciaHoy.rows[0];
+      const r2 = (n) => Math.round(n * 100) / 100;
+      const ventasProductos = r2(parseFloat(g.ventas_productos) - parseFloat(g.desc_tickets));
+      const ganancia = r2(parseFloat(g.ganancia_renglones) - parseFloat(g.desc_tickets) - parseFloat(g.perdida_devoluciones));
+      utilidad = {
+        ventas_productos: ventasProductos, costo_estimado: r2(ventasProductos - ganancia), ganancia,
+        productos_sin_costo: parseInt(g.sin_costo, 10) || 0 // estos no suman ganancia: falta capturar su costo
+      };
     }
 
     res.json({

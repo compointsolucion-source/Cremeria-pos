@@ -205,6 +205,7 @@ function renderPanelCobro() {
       <div class="cobro-izq">
         <div id="camposPago"></div>
         <button class="btn btn-primary" id="btnConfirmarPago" style="width:100%; margin-top:14px;" onclick="cobrar()">✅ Confirmar Pago</button>
+        <button class="btn btn-secondary" id="btnCobrarSinTicketCaja" style="width:100%; margin-top:8px;" onclick="cobrar(true)" title="Cobra sin imprimir el ticket (el cajón sí se abre si es efectivo)">💵 Cobrar sin ticket</button>
       </div>
       <div class="teclado-cobro" id="tecladoCobro">
         ${['7','8','9','4','5','6','1','2','3','0','.'].map(k => `<button type="button" onmousedown="event.preventDefault()" onclick="tecladoCobro('${k}')">${k}</button>`).join('')}
@@ -756,9 +757,12 @@ async function imprimirCopiaHistorialCaja() {
   try { await imprimirCopiaTicketCaja(ticketHistorialCaja, 'COPIA'); } catch (err) { mostrarToast(err.message, 'error'); }
 }
 
-async function cobrar() {
+async function cobrar(sinTicket = false) {
+  sinTicket = sinTicket === true; // un clic normal no cuenta como "sin ticket"
   const boton = document.getElementById('btnConfirmarPago');
+  const botonSinTicket = document.getElementById('btnCobrarSinTicketCaja');
   if (boton) { boton.disabled = true; boton.textContent = 'Procesando...'; }
+  if (botonSinTicket) botonSinTicket.disabled = true;
 
   try {
     // Sin turno abierto: se abre una ventana para abrirlo y declarar el efectivo en caja.
@@ -847,10 +851,12 @@ async function cobrar() {
       mostrarToast(`⚠️ Se agotó el inventario de: ${resultadoPago.productos_agotados.join(', ')} — registra reabastecimiento en Inventario`, 'error');
     }
     // El cajón solo se abre si hay efectivo: con tarjeta, transferencia o fiado se queda cerrado.
-    if (cobroAbreCajon(metodoPago, efectivoDeEsteCobro) && (configuracionNegocioCaja || {}).cajon_abrir_automatico) {
+    // Sin ticket: el cajón se abre igual (si es efectivo), como en Caja Avanzada.
+    if (cobroAbreCajon(metodoPago, efectivoDeEsteCobro) && (sinTicket || (configuracionNegocioCaja || {}).cajon_abrir_automatico)) {
       try { await abrirCajonDinero(); } catch (err) { console.error('No se pudo abrir el cajón automáticamente:', err.message); }
     }
-    await imprimirComprobante(ticketActual, metodoParaTicket, recibidoEfectivoParaTicket, cambioParaTicket);
+    if (sinTicket) mostrarToast('Venta cobrada sin ticket', 'exito');
+    else await imprimirComprobante(ticketActual, metodoParaTicket, recibidoEfectivoParaTicket, cambioParaTicket);
     ticketActual = null;
     clienteSeleccionado = null;
     limpiarPanelCobro();
@@ -863,6 +869,8 @@ async function cobrar() {
     // el DOM y esto simplemente no hace nada — está bien.
     const botonActual = document.getElementById('btnConfirmarPago');
     if (botonActual) { botonActual.disabled = false; botonActual.textContent = '✅ Confirmar Pago'; }
+    const botonSinTicketFin = document.getElementById('btnCobrarSinTicketCaja');
+    if (botonSinTicketFin) botonSinTicketFin.disabled = false;
   }
 }
 

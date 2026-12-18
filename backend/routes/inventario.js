@@ -3,6 +3,7 @@ const router = express.Router();
 const pool = require('../db');
 const { verificarToken, requiereRol, requierePermiso, tienePermiso, requiereSucursalId } = require('../middleware/auth');
 const { registrarBitacora } = require('../utils/bitacora');
+const { rangoDelNegocio } = require('../utils/diaNegocio');
 
 // ¿Ese producto es de esta sucursal? (nadie puede mover el inventario de otra sucursal mandando otro id)
 async function productoDeLaSucursal(db, productoId, sucursalId) {
@@ -264,6 +265,56 @@ router.get('/:producto_id/movimientos', verificarToken, async (req, res) => {
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Error al obtener movimientos' });
+  }
+});
+
+// Reporte de UN producto: cuánto entró (compras y entradas), cuánto y cuántas veces se vendió,
+// mermas, devoluciones y ajustes en un rango de días (hora de México), con la lista de movimientos.
+router.get('/:producto_id/reporte', verificarToken, requierePermiso('INVENTARIO_VER'), async (req, res) => {
+  try {
+    if (!(await productoDeLaSucursal(pool, req.params.producto_id, req.sucursalId))) {
+      return res.status(404).json({ error: 'Producto no encontrado en esta sucursal' });
+    }
+    const productoId = Number(req.params.producto_id);
+    const rango = await rangoDelNegocio({ desde: req.query.desde, hasta: req.query.hasta });
+    const prod = await pool.query(
+      `SELECT p.id, p.nombre, p.codigo_barras, p.tipo_venta, p.precio, p.precio_costo, COALESCE(i.existencia_actual, 0) AS existencia
+       FROM productos p LEFT JOIN inventario i ON i.producto_id = p.id WHERE p.id = $1`,
+      [productoId]
+    );
+    const resumen = await pool.query(
+      `SELECT tipo, COUNT(*) AS veces, COALESCE(SUM(cantidad), 0) AS cantidad
+       FROM movimientos_inventario WHERE producto_id = $1 AND fecha >= $2 AND fecha < $3 GROUP BY tipo`,
+      [productoId, rango.desde, rango.hasta]
+    );
+    const lista = await pool.query(
+      `SELECT m.id, m.tipo, m.cantidad, m.motivo, m.fecha, u.nombre AS usuario_nombre,
+              COALESCE(t.folio, td.folio) AS folio,
+              CASE WHEN m.tipo = 'entrada_compra' THEN pr.nombre END AS proveedor
+       FROM movimientos_inventario m
+       LEFT JOIN usuarios u ON u.id = m.usuario_id
+       LEFT JOIN tickets t ON m.tipo = 'salida_venta' AND t.id = m.referencia_id
+       LEFT JOIN devoluciones dv ON m.tipo = 'devolucion_venta' AND dv.id = m.referencia_id
+       LEFT JOIN tickets td ON td.id = dv.ticket_id
+       LEFT JOIN compras c ON m.tipo = 'entrada_compra' AND c.id = m.referencia_id
+       LEFT JOIN proveedores pr ON pr.id = c.proveedor_id
+       WHERE m.producto_id = $1 AND m.fecha >= $2 AND m.fecha < $3
+       ORDER BY m.fecha DESC, m.id DESC LIMIT 1000`,
+      [productoId, rango.desde, rango.hasta]
+    );
+    const porTipo = {};
+    for (const r of resumen.rows) porTipo[r.tipo] = { veces: Number(r.veces), cantidad: Math.abs(parseFloat(r.cantidad)) };
+    res.json({
+      producto: prod.rows[0],
+      desde: rango.diaDesde, hasta: rango.diaHasta,
+      resumen: porTipo,
+      movimientos: lista.rows,
+      recortado: lista.rows.length >= 1000
+    });
+  } catch (err) {
+    if (err.status === 400) return res.status(400).json({ error: err.message });
+    console.error(err);
+    res.status(500).json({ error: 'Error al armar el reporte del producto' });
   }
 });
 

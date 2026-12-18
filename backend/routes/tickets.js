@@ -1,4 +1,5 @@
 const express = require('express');
+const { rangoDelNegocio } = require('../utils/diaNegocio');
 const router = express.Router();
 const pool = require('../db');
 const { verificarToken, requierePermiso, requiereSucursalId, tienePermiso } = require('../middleware/auth');
@@ -364,6 +365,11 @@ router.get('/historial-dia', verificarToken, async (req, res) => {
     const { fecha, cajero_id } = req.query;
     // Sin fecha: el día de HOY en el negocio (México), no el de Londres (después de las 6 pm ya era «mañana»).
     const fechaConsulta = /^\d{4}-\d{2}-\d{2}$/.test(String(fecha || '')) ? fecha : hoyNegocio();
+    // El día va de medianoche a medianoche en México (en la nube la base guarda la hora de Londres:
+    // comparar contra la fecha «tal cual» hacía que el día empezara a las 6 pm y salieran tickets de ayer).
+    const siguiente = new Date(`${fechaConsulta}T12:00:00Z`);
+    siguiente.setUTCDate(siguiente.getUTCDate() + 1);
+    const rango = await rangoDelNegocio({ desde: fechaConsulta, hasta: siguiente.toISOString().slice(0, 10) });
 
     const result = await pool.query(
       `SELECT t.id, t.folio, t.total, t.estado, t.metodo_pago, t.referencia_pago, t.fecha_pago, t.fecha_creacion,
@@ -372,12 +378,12 @@ router.get('/historial-dia', verificarToken, async (req, res) => {
        FROM tickets t
        LEFT JOIN usuarios u ON t.cajero_usuario_id = u.id
        WHERE t.sucursal_id = $1
-         AND COALESCE(t.fecha_pago, t.fecha_creacion) >= $2::date
-         AND COALESCE(t.fecha_pago, t.fecha_creacion) < $2::date + 1
+         AND COALESCE(t.fecha_pago, t.fecha_creacion) >= $2::timestamp
+         AND COALESCE(t.fecha_pago, t.fecha_creacion) < $4::timestamp
          AND t.estado IN ('pagado', 'cancelado')
          AND ($3::int IS NULL OR t.cajero_usuario_id = $3)
        ORDER BY COALESCE(t.fecha_pago, t.fecha_creacion) DESC`,
-      [req.sucursalId, fechaConsulta, cajero_id || null]
+      [req.sucursalId, rango.desde, cajero_id || null, rango.hasta]
     );
 
     res.json(result.rows);

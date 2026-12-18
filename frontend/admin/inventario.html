@@ -121,6 +121,25 @@
     .top-bar > .btn { padding: 7px 12px; min-height: 38px; font-size: 13.5px; }
     .tarjetas { padding-bottom: 70px; } /* que el botón «+ Movimiento» no tape el último producto */
   }
+  /* Reporte por producto */
+  .rp-fondo { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: center; justify-content: center; z-index: 3000; padding: 12px; }
+  .rp-fondo.abierto { display: flex; }
+  .rp-caja { background: var(--surface, #fff); color: var(--text, #1F2023); border-radius: 14px; width: min(860px, 100%); max-height: 92vh; display: flex; flex-direction: column; box-shadow: 0 12px 40px rgba(0,0,0,.25); }
+  .rp-cab { padding: 14px 16px 10px; border-bottom: 1px solid var(--border, #E4E6E9); }
+  .rp-cab h3 { margin: 0; font-size: 18px; }
+  .rp-cab .cod { font-size: 12px; }
+  .rp-fechas { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; }
+  .rp-fechas input { padding: 6px 8px; border: 1px solid var(--border, #E4E6E9); border-radius: 8px; background: var(--surface, #fff); color: inherit; }
+  .rp-cuerpo { padding: 12px 16px; overflow: auto; }
+  .rp-cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-bottom: 12px; }
+  .rp-cifra { border: 1px solid var(--border, #E4E6E9); border-radius: 10px; padding: 8px 10px; }
+  .rp-cifra b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+  .rp-cifra span { font-size: 12px; color: var(--muted, #7A7D83); }
+  .rp-tabla { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .rp-tabla th, .rp-tabla td { padding: 6px 8px; border-bottom: 1px solid var(--border, #E4E6E9); text-align: left; }
+  .rp-tabla td:first-child, .rp-tabla td:nth-child(2) { white-space: nowrap; }
+  .rp-tabla td.numero, .rp-tabla th.numero { text-align: right; font-variant-numeric: tabular-nums; }
+  .rp-pie { padding: 10px 16px; border-top: 1px solid var(--border, #E4E6E9); display: flex; justify-content: flex-end; gap: 8px; }
 </style>
 </head>
 <body>
@@ -222,6 +241,24 @@
   <div class="fondo-hoja" id="fondoHoja" onclick="cerrarHoja()"></div>
   <button class="boton-flotante" onclick="abrirHoja()">＋ Movimiento</button>
 
+<div class="rp-fondo" id="rpFondo" onclick="if (event.target === this) cerrarReporteProducto()">
+  <div class="rp-caja" role="dialog" aria-labelledby="rpTitulo">
+    <div class="rp-cab">
+      <h3 id="rpTitulo">Historial del producto</h3>
+      <div class="cod" id="rpSub"></div>
+      <div class="rp-fechas">
+        <button class="mini" onclick="rangoReporte('hoy')">Hoy</button>
+        <button class="mini" onclick="rangoReporte('7')">7 días</button>
+        <button class="mini" onclick="rangoReporte('mes')">Este mes</button>
+        <button class="mini" onclick="rangoReporte('90')">3 meses</button>
+        <label>De <input type="date" id="rpDesde" onchange="cargarReporteProducto()"></label>
+        <label>a <input type="date" id="rpHasta" onchange="cargarReporteProducto()"></label>
+      </div>
+    </div>
+    <div class="rp-cuerpo" id="rpCuerpo"></div>
+    <div class="rp-pie"><button class="btn btn-secondary" onclick="cerrarReporteProducto()">Cerrar</button></div>
+  </div>
+</div>
 <script src="../js/config.js"></script>
 <script src="../js/api.js"></script>
 <script src="../js/estado-conexion.js"></script>
@@ -313,6 +350,7 @@ function renderLista(lista) {
         <div class="acciones-fila">
           <button class="mini entrada" onclick="abrirMovimiento('entrada', ${p.producto_id})">＋ Entrada</button>
           <button class="mini merma" onclick="abrirMovimiento('resta', ${p.producto_id})">－ Merma</button>
+          <button class="mini" onclick="abrirReporteProducto(${p.producto_id})" title="Entradas, ventas, mermas y devoluciones de este producto">📊 Historial</button>
         </div>
       </div>`).join('') || '<div class="vacio">Sin productos que coincidan</div>';
     document.getElementById('tablaInventario').innerHTML = '';
@@ -330,6 +368,7 @@ function renderLista(lista) {
           <td><div class="acciones-fila">
             <button class="mini entrada" onclick="abrirMovimiento('entrada', ${p.producto_id})">＋ Entrada</button>
             <button class="mini merma" onclick="abrirMovimiento('resta', ${p.producto_id})">－ Merma</button>
+          <button class="mini" onclick="abrirReporteProducto(${p.producto_id})" title="Entradas, ventas, mermas y devoluciones de este producto">📊 Historial</button>
           </div></td>
         </tr>`;
     }).join('') || '<tr><td colspan="5" class="vacio">Sin productos que coincidan</td></tr>';
@@ -528,6 +567,68 @@ document.querySelector('details.precios').open = !esAngosto.matches;
 elegirPestana('entrada');
 cargarInventario();
 cargarValorizado();
+// ---------- Historial de un producto (entradas, ventas, mermas, devoluciones) ----------
+let rpProductoId = null;
+const diaMx = (d) => d.toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
+function abrirReporteProducto(id) {
+  rpProductoId = id;
+  document.getElementById('rpFondo').classList.add('abierto');
+  rangoReporte('mes');
+}
+function cerrarReporteProducto() { document.getElementById('rpFondo').classList.remove('abierto'); }
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrarReporteProducto(); });
+function rangoReporte(cual) {
+  const hoy = new Date();
+  let desde = diaMx(hoy);
+  if (cual === '7' || cual === '90') { const d = new Date(hoy); d.setDate(d.getDate() - (Number(cual) - 1)); desde = diaMx(d); }
+  if (cual === 'mes') desde = diaMx(hoy).slice(0, 8) + '01';
+  document.getElementById('rpDesde').value = desde;
+  document.getElementById('rpHasta').value = diaMx(hoy);
+  cargarReporteProducto();
+}
+const NOMBRE_MOV = {
+  entrada_compra: '🛒 Compra', entrada_manual: '➕ Entrada', salida_venta: '💰 Venta',
+  merma: '🗑️ Merma', ajuste_manual: '✏️ Ajuste', devolucion_venta: '↩️ Devolución'
+};
+async function cargarReporteProducto() {
+  const cuerpo = document.getElementById('rpCuerpo');
+  const desde = document.getElementById('rpDesde').value, hastaDia = document.getElementById('rpHasta').value;
+  if (!desde || !hastaDia) return;
+  if (hastaDia < desde) { cuerpo.innerHTML = '<div class="vacio">La fecha final es antes que la inicial</div>'; return; }
+  const h = new Date(hastaDia + 'T12:00:00Z'); h.setUTCDate(h.getUTCDate() + 1); // el servidor pide el día siguiente al último
+  cuerpo.innerHTML = '<div class="vacio">Cargando…</div>';
+  try {
+    const d = await apiFetch(`/inventario/${rpProductoId}/reporte?desde=${desde}&hasta=${h.toISOString().slice(0, 10)}`);
+    const p = d.producto, uni = p.tipo_venta === 'peso' ? 'kg' : 'pzas';
+    document.getElementById('rpTitulo').textContent = p.nombre;
+    document.getElementById('rpSub').textContent = `${p.codigo_barras || 'Sin código'} · Existencia hoy: ${parseFloat(p.existencia).toFixed(2)} ${uni}`;
+    const r = d.resumen, n = (t) => (r[t] ? r[t].cantidad : 0), v = (t) => (r[t] ? r[t].veces : 0);
+    const f = (x) => Number(x).toLocaleString('es-MX', { maximumFractionDigits: 3 });
+    const cifra = (titulo, valor, extra) => `<div class="rp-cifra"><b>${valor}</b><span>${titulo}${extra ? `<br>${extra}` : ''}</span></div>`;
+    const cifras = [
+      cifra('Compras', `${f(n('entrada_compra'))} ${uni}`, `${v('entrada_compra')} ${v('entrada_compra') === 1 ? 'vez' : 'veces'}`),
+      cifra('Entradas a mano', `${f(n('entrada_manual'))} ${uni}`, `${v('entrada_manual')} ${v('entrada_manual') === 1 ? 'vez' : 'veces'}`),
+      cifra('Vendido', `${f(n('salida_venta'))} ${uni}`, `en ${v('salida_venta')} ${v('salida_venta') === 1 ? 'venta' : 'ventas'}`),
+      cifra('Mermas', `${f(n('merma'))} ${uni}`, `${v('merma')} ${v('merma') === 1 ? 'vez' : 'veces'}`),
+      cifra('Devoluciones', `${f(n('devolucion_venta'))} ${uni}`, `${v('devolucion_venta')} ${v('devolucion_venta') === 1 ? 'vez' : 'veces'}`),
+      cifra('Ajustes', `${f(n('ajuste_manual'))} ${uni}`, `${v('ajuste_manual')} ${v('ajuste_manual') === 1 ? 'vez' : 'veces'}`)
+    ].join('');
+    const filas = d.movimientos.map((m) => {
+      const fecha = new Date(m.fecha).toLocaleString('es-MX', { timeZone: 'America/Mexico_City', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+      const cant = parseFloat(m.cantidad);
+      const detalle = [m.folio ? `Ticket ${m.folio}` : '', m.proveedor ? `Proveedor: ${m.proveedor}` : '', m.motivo || ''].filter(Boolean).join(' · ');
+      return `<tr><td>${escapar(fecha)}</td><td>${NOMBRE_MOV[m.tipo] || escapar(m.tipo)}</td>
+        <td class="numero" style="color:${cant < 0 ? '#C62828' : '#2E7D32'}">${cant > 0 ? '+' : ''}${f(cant)}</td>
+        <td>${escapar(detalle)}</td><td>${escapar(m.usuario_nombre || '')}</td></tr>`;
+    }).join('');
+    cuerpo.innerHTML = `<div class="rp-cifras">${cifras}</div>` + (filas
+      ? `<table class="rp-tabla"><thead><tr><th>Fecha</th><th>Movimiento</th><th class="numero">Cantidad</th><th>Detalle</th><th>Usuario</th></tr></thead><tbody>${filas}</tbody></table>`
+        + (d.recortado ? '<div class="cod" style="margin-top:6px">Se muestran los últimos 1,000 movimientos. Elige menos días para ver el resto.</div>' : '')
+      : '<div class="vacio">Este producto no tuvo movimientos en esas fechas</div>');
+  } catch (err) {
+    cuerpo.innerHTML = `<div class="vacio">No se pudo cargar: ${escapar(err.message)}</div>`;
+  }
+}
 </script>
 <script src="../js/sidebar-nav.js"></script>
 </body>

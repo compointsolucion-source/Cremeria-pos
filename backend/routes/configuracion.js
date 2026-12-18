@@ -54,6 +54,8 @@ const VALORES_POR_DEFECTO = {
   mixto_habilitado: true,
   credito_habilitado: true,
   cajon_abrir_automatico: false,
+  // Esconde Caja y Mostrador: se cobra solo en Caja Avanzada (no quedan tickets de Mostrador sin cobrar).
+  solo_caja_avanzada: false,
   // Anuncios/promociones que rotan en el panel lateral de la Pantalla de
   // Turnos mientras los clientes esperan — cada uno es
   // { tipo: 'imagen'|'qr'|'video', titulo, imagen_url, qr_contenido, video_url }.

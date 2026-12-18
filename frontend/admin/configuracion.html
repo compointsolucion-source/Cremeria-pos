@@ -846,6 +846,12 @@
               <p class="nota txt-on">Venta a crédito para clientes registrados.</p>
             </div>
 
+            <div class="pago" data-sw="soloCajaAvanzada">
+              <label class="pago-cab"><span class="pago-ico">🖥️</span><b>Cobrar solo en Caja Avanzada</b><input type="checkbox" class="interruptor" id="soloCajaAvanzada"></label>
+              <p class="nota txt-off">Apagado: se ven Caja, Mostrador y Caja Avanzada en el menú.</p>
+              <p class="nota txt-on">Caja y Mostrador se esconden: todo se cobra en Caja Avanzada y no se quedan tickets de Mostrador sin cobrar. (Quien solo tiene permiso de Mostrador lo sigue viendo.)</p>
+            </div>
+
             <div class="pago" data-sw="cajonAutomatico">
               <label class="pago-cab"><span class="pago-ico">🗄️</span><b>Abrir cajón al cobrar</b><input type="checkbox" class="interruptor" id="cajonAutomatico"></label>
               <p class="nota">El cajón debe ir conectado al puerto de la impresora del ticket. Funciona con impresión directa Bluetooth/USB y también con el programa de escritorio usando la impresora de Windows (en el navegador con impresora de Windows no se puede). Solo se abre cuando se paga en efectivo (o pago mixto con efectivo); con tarjeta, transferencia y fiado se queda cerrado.</p>
@@ -1423,6 +1429,7 @@ async function cargarConfiguracion() {
     document.getElementById('mixtoHabilitado').checked = config.mixto_habilitado !== false;
     document.getElementById('creditoHabilitado').checked = config.credito_habilitado !== false;
     document.getElementById('cajonAutomatico').checked = !!config.cajon_abrir_automatico;
+    document.getElementById('soloCajaAvanzada').checked = !!config.solo_caja_avanzada;
     toggleCampoDolar();
     document.getElementById('incluirPrecioUnitario').checked = config.incluir_precio_unitario !== false;
     document.getElementById('descripcionCompleta').checked = config.descripcion_completa !== false;
@@ -1498,9 +1505,11 @@ async function guardarFormasPago() {
         vales_habilitado: document.getElementById('valesHabilitado').checked,
         mixto_habilitado: document.getElementById('mixtoHabilitado').checked,
         credito_habilitado: document.getElementById('creditoHabilitado').checked,
-        cajon_abrir_automatico: document.getElementById('cajonAutomatico').checked
+        cajon_abrir_automatico: document.getElementById('cajonAutomatico').checked,
+        solo_caja_avanzada: document.getElementById('soloCajaAvanzada').checked
       })
     });
+    try { localStorage.setItem('solo_caja_avanzada', document.getElementById('soloCajaAvanzada').checked ? '1' : '0'); } catch (e) { /* sin almacenamiento */ }
     mostrarToast('Formas de pago guardadas', 'exito');
   } catch (err) {
     mostrarToast(err.message, 'error');
