@@ -24,7 +24,7 @@
     "express-rate-limit": "^7.4.0",
     "jsonwebtoken": "^9.0.2",
     "multer": "^1.4.5-lts.1",
-    "pdfkit": "^0.15.2",
+    "pdfkit": "^0.17.2",
     "pg": "^8.12.0",
     "serialport": "13.0.0",
     "socket.io": "^4.7.5"
@@ -115,5 +115,8 @@
       }
     ],
     "afterPack": "scripts/firmar-mac.js"
+  },
+  "overrides": {
+    "traverse": "0.3.9"
   }
 }

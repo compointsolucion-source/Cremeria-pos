@@ -9,6 +9,12 @@
 
   const NOVEDADES = [
     {
+      version: '1.3.18', fecha: '2026-12-24',
+      puntos: [
+        '🛠️ Se corrigió el programa de Windows: la versión anterior no abría en algunas computadoras («Cannot find module»).'
+      ]
+    },
+    {
       version: '1.3.17', fecha: '2026-12-24',
       puntos: [
         '📊 <b>Reportes nuevos en Excel y PDF:</b> todos los reportes (ventas, compras, clientes, pérdidas, cortes, inventario, historial de producto y facturas) se bajan en un Excel bien acomodado o en un PDF con gráficas, listo para ver o imprimir.'

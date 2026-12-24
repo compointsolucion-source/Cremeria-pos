@@ -1,2 +1,3 @@
+- Se corrigió el error que no dejaba abrir el programa («Cannot find module»).
 - Todos los reportes se bajan en Excel bien acomodado o en PDF con gráficas.
 - «¿Olvidaste tu contraseña?» ya funciona con el correo que diste al contratar con Compoint.
