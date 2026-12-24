@@ -55,6 +55,31 @@ function firmaPaqueteValida(r, tk) {
   return esperada.length === b.length && crypto.timingSafeEqual(esperada, b);
 }
 
+// Tercera firma (licencia.php nueva): el CORREO del dueño que está en la ficha del panel. Va encadenada a
+// la primera firma. Sirve para que «¿Olvidaste tu contraseña?» funcione sin que el dueño lo tenga que guardar.
+const CORREO_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
+function correoFirmado(r, tk) {
+  if (!r || typeof r.correo_dueno !== 'string' || typeof r.firma3 !== 'string' || !/^[0-9a-f]{64}$/.test(r.firma3)) return '';
+  const esperada = crypto.createHmac('sha256', tk).update([r.firma, r.correo_dueno].join('|')).digest();
+  const b = Buffer.from(r.firma3, 'hex');
+  if (esperada.length !== b.length || !crypto.timingSafeEqual(esperada, b)) return '';
+  const correo = r.correo_dueno.trim().toLowerCase();
+  return correo.length <= 150 && CORREO_RE.test(correo) ? correo : '';
+}
+
+// Pone el correo de la ficha al dueño principal SOLO si no tiene uno (nunca cambia el que él eligió).
+async function ponerCorreoDueno(r) {
+  const correo = correoFirmado(r, token());
+  if (!correo) return false;
+  const u = await pool.query(
+    `UPDATE usuarios SET correo = $1
+      WHERE id = (SELECT id FROM usuarios WHERE rol IN ('dueno','jefe_general') AND activo = true AND eliminado_en IS NULL
+                  ORDER BY id ASC LIMIT 1)
+        AND (correo IS NULL OR correo = '')`,
+    [correo]);
+  return u.rowCount > 0;
+}
+
 function firmaValida(r, nonce, tk) {
   if (!r || typeof r.firma !== 'string' || !/^[0-9a-f]{64}$/.test(r.firma)) return false;
   if (typeof r.tipo !== 'string' || typeof r.plan !== 'string' || typeof r.cliente !== 'string' || typeof r.emitido !== 'string') return false;
@@ -138,6 +163,7 @@ async function aplicar(r) {
   } catch (e) { /* base sin la columna todavía (se agrega sola al arrancar) */ }
   require('./paquete').invalidar();
   licencia.invalidarCache();
+  try { await ponerCorreoDueno(r); } catch (e) { console.error('Licencia central: no se pudo poner el correo del dueño:', e.message); }
   return { cambio: origen };
 }
 
@@ -175,4 +201,5 @@ function iniciar() {
 function detener() { if (reloj) { clearInterval(reloj); reloj = null; } }
 const ultimaConsulta = () => ({ ...ultimo, configurada: configurada() });
 
-module.exports = { URL_POR_DEFECTO, configurada, firmaEsperada, firmaValida, firmaPaqueteValida, datosPaquete, preguntar, aplicar, actualizar, iniciar, detener, ultimaConsulta };
+module.exports = {
+  _correoFirmado: correoFirmado, _ponerCorreoDueno: ponerCorreoDueno, URL_POR_DEFECTO, configurada, firmaEsperada, firmaValida, firmaPaqueteValida, datosPaquete, preguntar, aplicar, actualizar, iniciar, detener, ultimaConsulta };

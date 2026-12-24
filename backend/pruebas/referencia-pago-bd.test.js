@@ -143,7 +143,7 @@ test('el detalle por folio y el historial del día traen la referencia', async (
   const detalle = await api('GET', `/api/tickets/folio/${folio}`);
   assert.equal(detalle.status, 200);
   assert.equal(detalle.json.referencia_pago, 'Ref historial 123');
-  const hoy = new Date().toISOString().split('T')[0];
+  const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' }); // el día del negocio (México)
   const hist = await api('GET', `/api/tickets/historial-dia?fecha=${hoy}`);
   assert.equal(hist.status, 200);
   const fila = hist.json.find((v) => v.folio === folio);

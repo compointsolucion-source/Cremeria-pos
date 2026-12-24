@@ -1,7 +1,1 @@
-- Ya no se quedan tickets abiertos en Caja Avanzada: el ticket se guarda solo al confirmar el pago; avisa si cobras un ticket de otro día.
-- «Ventas del día» respeta el horario de México.
-- La utilidad del Inicio es la misma que la del corte de caja.
-- Historial por producto en Inventario (compras, ventas, mermas, devoluciones).
-- Compras pagadas con dinero de la caja salen del corte.
-- Opción «Cobrar solo en Caja Avanzada» en Configuración.
-- Descuentos en la vista Clásica y «Cobrar sin ticket» en Caja.
+- «¿Olvidaste tu contraseña?» ya funciona con el correo que diste al contratar con Compoint.

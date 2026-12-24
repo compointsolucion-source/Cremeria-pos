@@ -60,6 +60,11 @@ test.before(async () => {
       if (modo === 'desconocido' || q.t !== TOKEN) { res.writeHead(404, { 'Content-Type': 'application/json' }); res.end('{"ok":false,"error":"desconocido"}'); return; }
       const r = { ...respuestaBase, n: q.n, emitido: modo === 'vieja' ? '2026-01-01T00:00:00Z' : new Date().toISOString().replace(/\.\d+Z$/, 'Z') };
       r.firma = firmar(r, modo === 'otro_n' ? 'ffffffffffffffffffff' : q.n, modo === 'otro_token' ? 'f'.repeat(48) : TOKEN);
+      if (typeof r.correo_dueno === 'string') {
+        // Igual que punto/licencia.php: firma3 = HMAC(token, firma | correo).
+        r.firma3 = crypto.createHmac('sha256', TOKEN).update(r.firma + '|' + r.correo_dueno).digest('hex');
+        if (modo === 'correo_alterado') r.correo_dueno = 'ladron@malo.com';
+      }
       if (modo === 'alterada') r.vence = '2099-12-31';
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(r));
@@ -264,4 +269,26 @@ test('datos raros en la respuesta firmada no rompen nada', async () => {
 test('la licencia central no se copia al espejo en la nube (tabla excluida) y la consulta no pisa el reloj local', async () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'sync.js'), 'utf8');
   assert.match(src, /EXCLUIDAS = new Set\(\[[^\]]*'licencia'/);
+});
+
+test('el correo de la ficha del panel se le pone al dueño si no tiene; nunca pisa el suyo ni acepta uno alterado', async () => {
+  reloj('2026-12-23');
+  const correoDe = async () => (await pool.query("SELECT correo FROM usuarios WHERE usuario = 'dueno'")).rows[0].correo;
+  await pool.query("UPDATE usuarios SET correo = NULL WHERE usuario = 'dueno'");
+  respuestaBase = { ...base0(), correo_dueno: 'Perla@Ejemplo.com' };
+  modo = 'correo_alterado';
+  await central.actualizar();
+  assert.equal(await correoDe(), null, 'un correo con firma que no cuadra no se guarda');
+  modo = 'ok';
+  await central.actualizar();
+  assert.equal(await correoDe(), 'perla@ejemplo.com');
+  respuestaBase = { ...base0(), correo_dueno: 'otro@ejemplo.com' };
+  await central.actualizar();
+  assert.equal(await correoDe(), 'perla@ejemplo.com', 'no cambia el correo que ya tiene');
+  respuestaBase = { ...base0(), correo_dueno: 'no-es-correo' };
+  await pool.query("UPDATE usuarios SET correo = NULL WHERE usuario = 'dueno'");
+  await central.actualizar();
+  assert.equal(await correoDe(), null, 'un correo inválido no se guarda');
+  respuestaBase = base0();
+  lic._fijarReloj(null);
 });

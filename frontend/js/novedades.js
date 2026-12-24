@@ -9,6 +9,12 @@
 
   const NOVEDADES = [
     {
+      version: '1.3.16', fecha: '2026-12-23',
+      puntos: [
+        '🔑 <b>«¿Olvidaste tu contraseña?» ya funciona solo:</b> el sistema toma el correo que diste al contratar con Compoint, sin que tengas que guardarlo.'
+      ]
+    },
+    {
       version: '1.3.15', fecha: '2026-12-18',
       puntos: [
         '🧾 <b>Ya no se quedan tickets abiertos:</b> en Caja Avanzada el ticket se guarda solo cuando se confirma el pago. Y si se cobra un ticket de otro día, se avisa antes.',
