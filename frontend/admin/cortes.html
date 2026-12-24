@@ -119,10 +119,10 @@
     <div class="acciones-top">
       <a class="btn btn-secondary" href="caja-turno.html">← Corte de Caja</a>
       <div class="menu-mas">
-        <button type="button" class="btn btn-primary" onclick="alternarMenuMas(this)" aria-haspopup="true" aria-expanded="false">⬇️ Descargar Excel</button>
+        <button type="button" class="btn btn-primary" onclick="alternarMenuMas(this)" aria-haspopup="true" aria-expanded="false">⬇️ Descargar</button>
         <div class="menu-mas-lista" role="menu" style="min-width:300px">
-          <button type="button" class="menu-mas-item" role="menuitem" onclick="cerrarMenusMas(); exportarExcel()"><span class="em">📗</span><span>Excel completo (.xlsx)<br><small style="font-weight:500;color:var(--muted)">Hojas: Resumen · Cortes · Por día · Por mes</small></span></button>
-          <button type="button" class="menu-mas-item" role="menuitem" onclick="cerrarMenusMas(); descargarCSV()"><span class="em">📄</span><span>Solo esta tabla (CSV)<br><small style="font-weight:500;color:var(--muted)">Lo mismo que ves en pantalla</small></span></button>
+          <button type="button" class="menu-mas-item" role="menuitem" onclick="cerrarMenusMas(); exportarCortes('pdf')"><span class="em">📕</span><span>PDF con gráficas<br><small style="font-weight:500;color:var(--muted)">Para ver o imprimir</small></span></button>
+          <button type="button" class="menu-mas-item" role="menuitem" onclick="cerrarMenusMas(); exportarCortes('xlsx')"><span class="em">📗</span><span>Excel (.xlsx)<br><small style="font-weight:500;color:var(--muted)">Hojas: Resumen · Cortes · Por día · Por mes</small></span></button>
         </div>
       </div>
     </div>
@@ -175,10 +175,10 @@
   <div class="barra-inferior">
     <button type="button" class="btn btn-secondary" onclick="alternarPeriodoCel()">🔍 Otro periodo</button>
     <div class="menu-mas">
-      <button type="button" class="btn btn-primary" onclick="alternarMenuMas(this)" aria-haspopup="true" aria-expanded="false">⬇️ Excel</button>
+      <button type="button" class="btn btn-primary" onclick="alternarMenuMas(this)" aria-haspopup="true" aria-expanded="false">⬇️ Descargar</button>
       <div class="menu-mas-lista" role="menu" style="min-width:270px">
-        <button type="button" class="menu-mas-item" role="menuitem" onclick="cerrarMenusMas(); exportarExcel()"><span class="em">📗</span><span>Excel completo (.xlsx)</span></button>
-        <button type="button" class="menu-mas-item" role="menuitem" onclick="cerrarMenusMas(); descargarCSV()"><span class="em">📄</span><span>Solo esta tabla (CSV)</span></button>
+        <button type="button" class="menu-mas-item" role="menuitem" onclick="cerrarMenusMas(); exportarCortes('pdf')"><span class="em">📕</span><span>PDF con gráficas</span></button>
+        <button type="button" class="menu-mas-item" role="menuitem" onclick="cerrarMenusMas(); exportarCortes('xlsx')"><span class="em">📗</span><span>Excel (.xlsx)</span></button>
       </div>
     </div>
   </div>
@@ -189,7 +189,7 @@
 <script src="../js/ui-components.js"></script>
 <script src="../js/impresora-termica.js"></script>
 <script src="../js/turno-caja.js"></script>
-<script src="../js/vendor/xlsx.full.min.js"></script>
+<script src="../js/exportar-reportes.js"></script>
 <script>
 requiereLogin();
 
@@ -453,86 +453,69 @@ async function imprimirDia(fecha) {
   } catch (err) { mostrarToast(err.message, 'error'); }
 }
 
-// ---------- Descargas ----------
-function nombreArchivo(ext) { return `cortes_${S.desde}_a_${S.hasta}.${ext}`; }
+// ---------- Descargas (Excel y PDF, los arma el servidor: js/exportar-reportes.js) ----------
 function nombreCajeroElegido() {
   if (!S.cajero) return 'Todos';
   const t = (S.datos ? S.datos.turnos : []).find((x) => String(x.usuario_id) === String(S.cajero));
   return t ? t.cajero : '';
 }
-function hojaExcel(aoa, anchos, colsDinero) {
-  const ws = XLSX.utils.aoa_to_sheet(aoa);
-  const r = XLSX.utils.decode_range(ws['!ref']);
-  for (let fila = 1; fila <= r.e.r; fila++) {
-    colsDinero.forEach((col) => { const c = ws[XLSX.utils.encode_cell({ r: fila, c: col })]; if (c && c.t === 'n') c.z = '"$"#,##0.00'; });
-  }
-  ws['!cols'] = anchos.map((w) => ({ wch: w }));
-  return ws;
-}
-function exportarExcel() {
+const nadaSi = (v) => (v === null || v === undefined ? null : v);
+function exportarCortes(formato) {
   const lista = turnosFiltrados().slice().sort((a, b) => new Date(a.fecha_apertura) - new Date(b.fecha_apertura));
   if (!lista.length) { mostrarToast('No hay cortes en este periodo para descargar', 'error'); return; }
-  if (typeof XLSX === 'undefined') { mostrarToast('No se pudo cargar el generador de Excel. Recarga la página.', 'error'); return; }
   const T = totales(lista);
-  const wb = XLSX.utils.book_new();
-
-  const resumen = [
-    ['Historial de cortes'],
-    ['Periodo', `${S.desde} a ${S.hasta}`],
-    ['Cajero', nombreCajeroElegido()],
-    ['Generado', textoFechaHora(new Date().toISOString())],
-    [],
-    ['Concepto', 'Importe'],
-    ['Cortes (turnos)', T.n], ['Tickets', T.tickets],
-    ['Efectivo', T.efectivo], ['Tarjeta', T.tarjeta], ['Transferencia', T.transferencia], ['Crédito (fiado)', T.credito],
-    ['Otros (dólares, cheques, vales)', T.otros], ['Descuentos', T.descuentos], ['Venta neta', T.venta_neta],
-    ['Debía haber en caja', T.esperado], ['Se contó', T.contado],
-    ['Diferencia (sobrante + / faltante −)', T.dif]
+  const porDia = agrupar(lista, 'dia').reverse();
+  const porMes = agrupar(lista, 'mes').reverse();
+  const columnasDinero = (primera, extra) => [
+    { titulo: primera, ancho: primera === 'Mes' ? 12 : 11 }, ...extra,
+    { titulo: 'Tickets', tipo: 'numero', ancho: 8 },
+    { titulo: 'Efectivo', tipo: 'dinero' }, { titulo: 'Tarjeta', tipo: 'dinero' }, { titulo: 'Transferencia', tipo: 'dinero' },
+    { titulo: 'Crédito', tipo: 'dinero' }, { titulo: 'Otros', tipo: 'dinero' }, { titulo: 'Descuentos', tipo: 'dinero' },
+    { titulo: 'Venta neta', tipo: 'dinero' }, { titulo: 'Debía haber', tipo: 'dinero' }, { titulo: 'Se contó', tipo: 'dinero' }, { titulo: 'Diferencia', tipo: 'dinero' }
   ];
-  const wsRes = XLSX.utils.aoa_to_sheet(resumen);
-  for (let fila = 8; fila < resumen.length; fila++) { const c = wsRes[XLSX.utils.encode_cell({ r: fila, c: 1 })]; if (c && c.t === 'n') c.z = '"$"#,##0.00'; }
-  wsRes['!cols'] = [{ wch: 38 }, { wch: 22 }];
-  XLSX.utils.book_append_sheet(wb, wsRes, 'Resumen');
-
-  const cabCortes = ['Turno', 'Cajero', 'Día', 'Apertura', 'Cierre', 'Tickets', 'Efectivo', 'Tarjeta', 'Transferencia', 'Crédito', 'Otros', 'Descuentos', 'Venta neta', 'Debía haber', 'Se contó', 'Diferencia', 'Estado'];
-  const filasCortes = lista.map((t) => [t.id, t.cajero, t.dia, textoFechaHora(t.fecha_apertura), t.fecha_cierre ? textoFechaHora(t.fecha_cierre) : '', t.tickets,
-    t.efectivo, t.tarjeta, t.transferencia, t.credito, t.otros, t.descuentos, t.venta_neta, t.esperado === null || t.esperado === undefined ? '' : t.esperado, t.contado === null || t.contado === undefined ? '' : t.contado, t.diferencia === null ? '' : t.diferencia, estadoDif(t.diferencia)]);
-  filasCortes.push(['TOTAL', '', '', '', '', T.tickets, T.efectivo, T.tarjeta, T.transferencia, T.credito, T.otros, T.descuentos, T.venta_neta, T.esperado, T.contado, T.dif, '']);
-  XLSX.utils.book_append_sheet(wb, hojaExcel([cabCortes, ...filasCortes], [8, 26, 12, 17, 17, 9, 14, 14, 14, 14, 12, 12, 14, 14, 14, 14, 13], [6, 7, 8, 9, 10, 11, 12, 13, 14, 15]), 'Cortes');
-
-  const cabAgr = (primera) => [primera, 'Turnos', 'Tickets', 'Efectivo', 'Tarjeta', 'Transferencia', 'Crédito', 'Otros', 'Descuentos', 'Venta neta', 'Debía haber', 'Se contó', 'Diferencia'];
-  const filaAgr = (g, nombre) => [nombre, g.n, g.tickets, g.efectivo, g.tarjeta, g.transferencia, g.credito, g.otros, g.descuentos, g.venta_neta, g.esperado, g.contado, g.dif];
-  ['dia', 'mes'].forEach((vista) => {
-    const grupos = agrupar(lista, vista).reverse(); // del más viejo al más nuevo
-    const filas = grupos.map((g) => filaAgr(g, vista === 'dia' ? g.clave : etiquetaMes(g.clave)));
-    filas.push(filaAgr(T, 'TOTAL'));
-    XLSX.utils.book_append_sheet(wb, hojaExcel([cabAgr(vista === 'dia' ? 'Día' : 'Mes'), ...filas], [18, 8, 9, 14, 14, 14, 14, 12, 12, 14, 14, 14, 14], [3, 4, 5, 6, 7, 8, 9, 10, 11, 12]), vista === 'dia' ? 'Por día' : 'Por mes');
+  const dineros = (x, dif) => [x.efectivo, x.tarjeta, x.transferencia, x.credito, x.otros, x.descuentos, x.venta_neta, nadaSi(x.esperado), nadaSi(x.contado), dif === null || dif === undefined ? null : dif];
+  const filaGrupo = (g, nombre) => [nombre, g.n, g.tickets, ...dineros(g, g.sinDeclarar >= g.n ? null : g.dif)];
+  const cajero = nombreCajeroElegido();
+  exportarReporte(formato, {
+    titulo: 'Historial de cortes de caja' + (cajero && cajero !== 'Todos' ? ` · ${cajero}` : ''),
+    periodo: periodoReporte(S.desde, S.hasta),
+    archivo: archivoReporte('cortes', S.desde, S.hasta),
+    cifras: [
+      { nombre: 'Venta neta', valor: T.venta_neta, tipo: 'dinero', color: 'azul' },
+      { nombre: 'Cortes (turnos)', valor: T.n, tipo: 'numero' },
+      { nombre: 'Tickets', valor: T.tickets, tipo: 'numero' },
+      { nombre: T.dif < 0 ? 'Faltante' : 'Sobrante', valor: T.dif, tipo: 'dinero', color: T.dif < 0 ? 'rojo' : 'verde' }
+    ],
+    graficas: [
+      ...(porDia.length > 1 ? [{ tipo: 'barras', titulo: porDia.length > 62 ? 'Venta neta por mes' : 'Venta neta por día', dinero: true, etiqueta: porDia.length > 62 ? 'Mes' : 'Día',
+        datos: (porDia.length > 62 ? porMes.map((g) => ({ nombre: etiquetaMes(g.clave), valor: g.venta_neta })) : porDia.map((g) => ({ nombre: `${g.clave.slice(8, 10)}/${g.clave.slice(5, 7)}`, valor: g.venta_neta }))) }] : []),
+      { tipo: 'dona', titulo: 'Cómo pagaron', dinero: true, etiqueta: 'Forma de pago', datos: [
+        { nombre: 'Efectivo', valor: T.efectivo }, { nombre: 'Tarjeta', valor: T.tarjeta }, { nombre: 'Transferencia', valor: T.transferencia },
+        { nombre: 'Crédito (fiado)', valor: T.credito }, { nombre: 'Otros', valor: T.otros }] },
+      { tipo: 'barrasH', titulo: 'Diferencias de caja por cajero', dinero: true, etiqueta: 'Cajero', color: 'naranja', datos: (() => {
+        const m = new Map();
+        for (const t of lista) if (t.diferencia !== null && t.diferencia !== undefined) m.set(t.cajero || 'Sin nombre', (m.get(t.cajero || 'Sin nombre') || 0) + Number(t.diferencia));
+        return [...m.entries()].map(([nombre, valor]) => ({ nombre, valor })).sort((a, b) => a.valor - b.valor);
+      })() }
+    ],
+    tablas: [
+      { titulo: 'Totales del periodo', columnas: [{ titulo: 'Concepto', ancho: 30 }, { titulo: 'Importe', tipo: 'dinero' }], filas: [
+        ['Efectivo', T.efectivo], ['Tarjeta', T.tarjeta], ['Transferencia', T.transferencia], ['Crédito (fiado)', T.credito],
+        ['Otros (dólares, cheques, vales)', T.otros], ['Descuentos', T.descuentos], ['Venta neta', T.venta_neta],
+        ['Debía haber en caja', T.esperado], ['Se contó', T.contado], ['Diferencia (sobrante + / faltante -)', T.dif]] },
+      { titulo: 'Cortes', hoja: 'Cortes', paginaNueva: true,
+        columnas: [{ titulo: 'Turno', ancho: 7 }, { titulo: 'Cajero', ancho: 16 }, { titulo: 'Apertura', tipo: 'fecha' }, { titulo: 'Cierre', tipo: 'fecha' },
+          { titulo: 'Tickets', tipo: 'numero', ancho: 8 }, { titulo: 'Efectivo', tipo: 'dinero' }, { titulo: 'Tarjeta', tipo: 'dinero' }, { titulo: 'Transf.', tipo: 'dinero' },
+          { titulo: 'Crédito', tipo: 'dinero' }, { titulo: 'Venta neta', tipo: 'dinero' }, { titulo: 'Debía haber', tipo: 'dinero' }, { titulo: 'Se contó', tipo: 'dinero' }, { titulo: 'Diferencia', tipo: 'dinero' }, { titulo: 'Estado', ancho: 10 }],
+        filas: lista.map((t) => [t.id, t.cajero, t.fecha_apertura, t.fecha_cierre || null, t.tickets, t.efectivo, t.tarjeta, t.transferencia, t.credito, t.venta_neta,
+          nadaSi(t.esperado), nadaSi(t.contado), t.diferencia === null ? null : t.diferencia, estadoDif(t.diferencia)]),
+        total: ['TOTAL', '', '', '', T.tickets, T.efectivo, T.tarjeta, T.transferencia, T.credito, T.venta_neta, T.esperado, T.contado, T.dif, ''] },
+      { titulo: 'Por día', hoja: 'Por día', paginaNueva: true, columnas: columnasDinero('Día', [{ titulo: 'Turnos', tipo: 'numero', ancho: 7 }]),
+        filas: porDia.map((g) => filaGrupo(g, fechaMxReporte(g.clave))), total: filaGrupo(T, 'TOTAL') },
+      ...(porMes.length > 1 ? [{ titulo: 'Por mes', hoja: 'Por mes', columnas: columnasDinero('Mes', [{ titulo: 'Turnos', tipo: 'numero', ancho: 7 }]),
+        filas: porMes.map((g) => filaGrupo(g, etiquetaMes(g.clave))), total: filaGrupo(T, 'TOTAL') }] : [])
+    ]
   });
-
-  XLSX.writeFile(wb, nombreArchivo('xlsx'));
-  mostrarToast('Excel descargado', 'exito');
-}
-function descargarCSV() {
-  const lista = turnosFiltrados();
-  if (!lista.length) { mostrarToast('No hay cortes en este periodo para descargar', 'error'); return; }
-  const T = totales(lista);
-  // Si un texto empieza con = + - @ (o tabulador/enter), Excel lo toma como fórmula: se le pone un ' adelante
-  // para que se vea como texto. Los números normales (ej. -150.00) se dejan igual.
-  const sinFormula = (t) => (/^[=+\-@\t\r]/.test(t) && !/^[-+]?\d+(\.\d+)?$/.test(t) ? "'" + t : t);
-  const f = (v) => '"' + sinFormula(String(v === null || v === undefined ? '' : v)).replace(/"/g, '""') + '"';
-  const turno = S.vista === 'turno';
-  const cab = [turno ? 'Turno' : S.vista === 'dia' ? 'Día' : 'Mes', turno ? 'Cajero' : 'Turnos', turno ? 'Fecha' : '', 'Efectivo', 'Tarjeta', 'Transferencia', 'Crédito', 'Otros', 'Descuentos', 'Venta neta', 'Debía haber', 'Se contó', 'Diferencia', 'Estado'];
-  const nada = (v) => (v === null || v === undefined ? '' : v);
-  const fila = (a, b, c, x, dif) => [a, b, c, x.efectivo, x.tarjeta, x.transferencia, x.credito, x.otros, x.descuentos, x.venta_neta, nada(x.esperado), nada(x.contado), dif === null || dif === undefined ? '' : dif, estadoDif(dif)];
-  let filas;
-  if (turno) filas = lista.map((t) => fila(t.id, t.cajero, `${t.dia} ${textoHoras(t)}`, t, t.diferencia));
-  else filas = agrupar(lista, S.vista).map((g) => fila(S.vista === 'dia' ? g.clave : etiquetaMes(g.clave), g.n, '', g, g.sinDeclarar >= g.n ? null : g.dif));
-  filas.push(fila('TOTAL', turno ? '' : T.n, '', T, T.sinDeclarar >= T.n ? null : T.dif));
-  const csv = '﻿' + [cab, ...filas].map((r) => r.map(f).join(',')).join('\r\n');
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  a.download = nombreArchivo('csv');
-  document.body.appendChild(a); a.click(); a.remove();
 }
 
 // ---------- Arranque ----------

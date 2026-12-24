@@ -256,10 +256,15 @@
       </div>
     </div>
     <div class="rp-cuerpo" id="rpCuerpo"></div>
-    <div class="rp-pie"><button class="btn btn-secondary" onclick="cerrarReporteProducto()">Cerrar</button></div>
+    <div class="rp-pie">
+      <button class="btn btn-secondary" onclick="exportarHistorialProducto('pdf')">📕 PDF</button>
+      <button class="btn btn-secondary" onclick="exportarHistorialProducto('xlsx')">📗 Excel</button>
+      <button class="btn btn-secondary" onclick="cerrarReporteProducto()">Cerrar</button>
+    </div>
   </div>
 </div>
 <script src="../js/config.js"></script>
+<script src="../js/exportar-reportes.js"></script>
 <script src="../js/api.js"></script>
 <script src="../js/estado-conexion.js"></script>
 <script src="../js/ui-components.js"></script>
@@ -569,6 +574,7 @@ cargarInventario();
 cargarValorizado();
 // ---------- Historial de un producto (entradas, ventas, mermas, devoluciones) ----------
 let rpProductoId = null;
+let rpDatos = null; // lo último que se mostró (para Excel/PDF)
 const diaMx = (d) => d.toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
 function abrirReporteProducto(id) {
   rpProductoId = id;
@@ -590,6 +596,32 @@ const NOMBRE_MOV = {
   entrada_compra: '🛒 Compra', entrada_manual: '➕ Entrada', salida_venta: '💰 Venta',
   merma: '🗑️ Merma', ajuste_manual: '✏️ Ajuste', devolucion_venta: '↩️ Devolución'
 };
+function exportarHistorialProducto(formato) {
+  const d = rpDatos;
+  if (!d) { mostrarToast('Espera a que cargue el historial', 'error'); return; }
+  const p = d.producto, uni = p.tipo_venta === 'peso' ? 'kg' : 'pzas';
+  const r = d.resumen, n = (t) => (r[t] ? r[t].cantidad : 0), v = (t) => (r[t] ? r[t].veces : 0);
+  const desde = document.getElementById('rpDesde').value, hasta = document.getElementById('rpHasta').value;
+  const TIPO = { entrada_compra: 'Compra', entrada_manual: 'Entrada', salida_venta: 'Venta', merma: 'Merma', ajuste_manual: 'Ajuste', devolucion_venta: 'Devolución' };
+  exportarReporte(formato, {
+    titulo: `Historial de ${p.nombre}`,
+    periodo: periodoReporte(desde, hasta),
+    archivo: archivoReporte('historial-' + p.nombre, desde, hasta),
+    cifras: [
+      { nombre: `Existencia hoy (${uni})`, valor: parseFloat(p.existencia) || 0, tipo: 'numero', color: 'azul' },
+      { nombre: `Compras (${uni})`, valor: n('entrada_compra'), tipo: 'numero' },
+      { nombre: `Vendido (${uni}) en ${v('salida_venta')} ventas`, valor: n('salida_venta'), tipo: 'numero', color: 'verde' },
+      { nombre: `Mermas (${uni})`, valor: n('merma'), tipo: 'numero', color: n('merma') ? 'rojo' : undefined }
+    ],
+    graficas: [{ tipo: 'barrasH', titulo: 'Movimientos del periodo', etiqueta: 'Movimiento', nombreValor: `Cantidad (${uni})`, datos: [
+      { nombre: 'Compras', valor: n('entrada_compra') }, { nombre: 'Entradas a mano', valor: n('entrada_manual') }, { nombre: 'Vendido', valor: n('salida_venta') },
+      { nombre: 'Mermas', valor: n('merma') }, { nombre: 'Devoluciones', valor: n('devolucion_venta') }, { nombre: 'Ajustes', valor: n('ajuste_manual') }] }],
+    tablas: [{ titulo: 'Movimientos', hoja: 'Movimientos',
+      columnas: [{ titulo: 'Fecha y hora', tipo: 'fecha' }, { titulo: 'Movimiento', ancho: 11 }, { titulo: `Cantidad (${uni})`, tipo: 'numero' }, { titulo: 'Detalle', ancho: 34 }, { titulo: 'Usuario', ancho: 14 }],
+      filas: d.movimientos.map((m) => [m.fecha, TIPO[m.tipo] || m.tipo, parseFloat(m.cantidad) || 0,
+        [m.folio ? `Ticket ${m.folio}` : '', m.proveedor ? `Proveedor: ${m.proveedor}` : '', m.motivo || ''].filter(Boolean).join(' · '), m.usuario_nombre || '']) }]
+  });
+}
 async function cargarReporteProducto() {
   const cuerpo = document.getElementById('rpCuerpo');
   const desde = document.getElementById('rpDesde').value, hastaDia = document.getElementById('rpHasta').value;
@@ -597,8 +629,10 @@ async function cargarReporteProducto() {
   if (hastaDia < desde) { cuerpo.innerHTML = '<div class="vacio">La fecha final es antes que la inicial</div>'; return; }
   const h = new Date(hastaDia + 'T12:00:00Z'); h.setUTCDate(h.getUTCDate() + 1); // el servidor pide el día siguiente al último
   cuerpo.innerHTML = '<div class="vacio">Cargando…</div>';
+  rpDatos = null; // mientras carga no se baja el historial anterior
   try {
     const d = await apiFetch(`/inventario/${rpProductoId}/reporte?desde=${desde}&hasta=${h.toISOString().slice(0, 10)}`);
+    rpDatos = d;
     const p = d.producto, uni = p.tipo_venta === 'peso' ? 'kg' : 'pzas';
     document.getElementById('rpTitulo').textContent = p.nombre;
     document.getElementById('rpSub').textContent = `${p.codigo_barras || 'Sin código'} · Existencia hoy: ${parseFloat(p.existencia).toFixed(2)} ${uni}`;

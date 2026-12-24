@@ -9,6 +9,12 @@
 
   const NOVEDADES = [
     {
+      version: '1.3.17', fecha: '2026-12-24',
+      puntos: [
+        '📊 <b>Reportes nuevos en Excel y PDF:</b> todos los reportes (ventas, compras, clientes, pérdidas, cortes, inventario, historial de producto y facturas) se bajan en un Excel bien acomodado o en un PDF con gráficas, listo para ver o imprimir.'
+      ]
+    },
+    {
       version: '1.3.16', fecha: '2026-12-23',
       puntos: [
         '🔑 <b>«¿Olvidaste tu contraseña?» ya funciona solo:</b> el sistema toma el correo que diste al contratar con Compoint, sin que tengas que guardarlo.'
@@ -163,6 +169,7 @@
   ];
 
   const CONSEJOS = [
+    'En <b>Reportes</b> usa los botones <b>📕 PDF</b> y <b>📗 Excel</b>: el PDF trae gráficas y el Excel viene ordenado por hojas, con totales.',
     'En <b>Inventario</b>, el botón <b>📊 Historial</b> de cada producto te dice cuánto compraste, cuántas veces se vendió y las mermas, por fechas.',
     'Al registrar una <b>compra</b> con dinero de la caja, elige «Con dinero de la caja» y el corte cuadra solo.',
     'Si en tu negocio todo se cobra en <b>Caja Avanzada</b>, en Configuración → Formas de pago activa «Cobrar solo en Caja Avanzada».',

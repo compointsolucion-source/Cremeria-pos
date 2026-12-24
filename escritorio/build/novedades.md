@@ -1,1 +1,2 @@
+- Todos los reportes se bajan en Excel bien acomodado o en PDF con gráficas.
 - «¿Olvidaste tu contraseña?» ya funciona con el correo que diste al contratar con Compoint.

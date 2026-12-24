@@ -64,7 +64,8 @@
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
       </button>
       <h1>🧾 Solicitudes de Factura</h1></div>
-    <button class="btn btn-secondary" onclick="exportarCsv()">⬇️&nbsp;<span class="solo-pc">Exportar&nbsp;</span>CSV</button>
+    <button class="btn btn-secondary" onclick="exportarSolicitudes('pdf')">📕&nbsp;PDF</button>
+    <button class="btn btn-secondary" onclick="exportarSolicitudes('xlsx')">📗&nbsp;Excel</button>
   </div>
 
   <div class="contenido">
@@ -115,6 +116,7 @@
 <script src="../js/api.js"></script>
 <script src="../js/estado-conexion.js"></script>
 <script src="../js/ui-components.js"></script>
+<script src="../js/exportar-reportes.js"></script>
 <script src="../js/sidebar-nav.js"></script>
 <script>
 requiereLogin();
@@ -486,19 +488,30 @@ async function guardarSolicitud(estado) {
   } catch (err) { mostrarToast(err.message, 'error'); }
 }
 
-function exportarCsv() {
+// Excel y PDF de las solicitudes que se están viendo (los arma el servidor: js/exportar-reportes.js).
+function exportarSolicitudes(formato) {
   if (!solicitudes.length) { mostrarToast('No hay solicitudes para exportar', 'error'); return; }
-  const cols = ['Fecha', 'Estado', 'Folio', 'Total', 'RFC', 'Razon social', 'Regimen', 'CP', 'Uso CFDI', 'Correo', 'Telefono', 'UUID'];
-  // Si un texto empieza con = + - @ (o tabulador/enter), Excel lo toma como fórmula: se le pone un ' adelante
-  // para que se vea como texto. Los números normales (ej. -150.00) se dejan igual.
-  const sinFormula = (t) => (/^[=+\-@\t\r]/.test(t) && !/^[-+]?\d+(\.\d+)?$/.test(t) ? "'" + t : t);
-  const celda = (v) => `"${sinFormula(String(v ?? '')).replace(/"/g, '""')}"`;
-  const filas = solicitudes.map(s => [fechaCorta(s.creado_en), s.estado, s.folio, s.total, s.rfc, s.razon_social, s.regimen_fiscal, s.codigo_postal, s.uso_cfdi, s.correo, s.telefono, s.uuid_factura].map(celda).join(','));
-  const blob = new Blob(['﻿' + [cols.join(','), ...filas].join('\n')], { type: 'text/csv;charset=utf-8' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `solicitudes-factura-${_fechaLocalISO()}.csv`;
-  a.click(); URL.revokeObjectURL(a.href);
+  const n = (v) => parseFloat(v || 0) || 0;
+  const estadoTxt = (e) => ({ pendiente: 'Pendiente', facturada: 'Facturada', timbrada: 'Facturada', rechazada: 'Rechazada', cancelada: 'Cancelada' }[e] || e || '');
+  const porEstado = new Map();
+  for (const x of solicitudes) porEstado.set(estadoTxt(x.estado), (porEstado.get(estadoTxt(x.estado)) || 0) + 1);
+  const hoy = _fechaLocalISO();
+  exportarReporte(formato, {
+    titulo: 'Solicitudes de factura',
+    periodo: `al ${fechaMxReporte(hoy)}`,
+    archivo: `solicitudes-factura-${hoy}`,
+    cifras: [
+      { nombre: 'Solicitudes', valor: solicitudes.length, tipo: 'numero' },
+      { nombre: 'Total a facturar', valor: solicitudes.reduce((t, x) => t + n(x.total), 0), tipo: 'dinero', color: 'azul' },
+      { nombre: 'Pendientes', valor: solicitudes.filter((x) => x.estado === 'pendiente').length, tipo: 'numero', color: 'naranja' }
+    ],
+    graficas: [{ tipo: 'dona', titulo: 'Por estado', etiqueta: 'Estado', nombreValor: 'Solicitudes', datos: [...porEstado.entries()].map(([nombre, valor]) => ({ nombre, valor })) }],
+    tablas: [{ titulo: 'Solicitudes', hoja: 'Solicitudes',
+      columnas: [{ titulo: 'Fecha', tipo: 'fecha' }, { titulo: 'Estado', ancho: 10 }, { titulo: 'Folio', ancho: 10 }, { titulo: 'Total', tipo: 'dinero' }, { titulo: 'RFC', ancho: 14 },
+        { titulo: 'Razón social', ancho: 26 }, { titulo: 'Régimen', ancho: 8 }, { titulo: 'CP', ancho: 7 }, { titulo: 'Uso CFDI', ancho: 8 }, { titulo: 'Correo', ancho: 22 }, { titulo: 'Teléfono', ancho: 12 }, { titulo: 'UUID', ancho: 20 }],
+      filas: solicitudes.map((x) => [x.creado_en, estadoTxt(x.estado), x.folio, n(x.total), x.rfc, x.razon_social, x.regimen_fiscal, x.codigo_postal, x.uso_cfdi, x.correo, x.telefono, x.uuid_factura]),
+      total: ['TOTAL', '', '', solicitudes.reduce((t, x) => t + n(x.total), 0), '', '', '', '', '', '', '', ''] }]
+  });
 }
 
 // ---------- Ajustes ----------

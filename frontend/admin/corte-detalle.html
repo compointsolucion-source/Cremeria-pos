@@ -49,6 +49,7 @@
 <script src="../js/ui-components.js"></script>
 <script src="../js/impresora-termica.js"></script>
 <script src="../js/turno-caja.js"></script>
+<script src="../js/exportar-reportes.js"></script>
 <script src="../js/corte-detalle.js"></script>
 <script>
 requiereLogin();
@@ -86,9 +87,10 @@ async function cargar() {
     const ver = cdEsSupervisor();
     cuerpo.innerHTML = corteDetalleHTML(corteActual, { ganancia: ver });
     const acc = document.getElementById('cdAcciones');
-    acc.innerHTML = '<button class="btn btn-primary" id="bImp">🖨️ Imprimir corte</button><button class="btn btn-secondary" id="bCsv">⬇️ Excel (CSV)</button><button class="btn btn-secondary" id="bVol">← Volver</button>';
+    acc.innerHTML = '<button class="btn btn-primary" id="bImp">🖨️ Imprimir corte</button><button class="btn btn-secondary" id="bPdf">📕 PDF</button><button class="btn btn-secondary" id="bXls">📗 Excel</button><button class="btn btn-secondary" id="bVol">← Volver</button>';
     document.getElementById('bImp').onclick = imprimirActual;
-    document.getElementById('bCsv').onclick = () => descargarCorteDetalleCSV(corteActual, { ganancia: ver });
+    document.getElementById('bPdf').onclick = () => exportarCorteDetalle('pdf', corteActual, { ganancia: ver });
+    document.getElementById('bXls').onclick = () => exportarCorteDetalle('xlsx', corteActual, { ganancia: ver });
     document.getElementById('bVol').onclick = volver;
   } catch (err) {
     cuerpo.innerHTML = `<div class="cd-msg caja">${cdEsc(err.message || 'No se pudo cargar el corte')}</div>`;

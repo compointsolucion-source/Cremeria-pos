@@ -47,7 +47,7 @@ app.use(cors({ exposedHeaders: ['X-Licencia-Estado', 'X-Licencia-Tipo', 'X-Licen
 // o listas grandes (así nadie puede saturar el servidor mandando datos enormes al login, por ejemplo).
 const jsonNormal = express.json({ limit: '2mb' });
 const jsonGrande = express.json({ limit: '15mb' });
-const RUTAS_GRANDES = /^\/api\/(imagenes|sync|backups|facturacion|productos|clientes|configuracion|kits)(\/|$)/;
+const RUTAS_GRANDES = /^\/api\/(imagenes|sync|backups|facturacion|productos|clientes|configuracion|kits|exportar)(\/|$)/;
 app.use((req, res, next) => (RUTAS_GRANDES.test(req.path) ? jsonGrande : jsonNormal)(req, res, next));
 app.set('io', io);
 
@@ -122,6 +122,7 @@ app.use('/api/compras', require('./routes/compras'));
 app.use('/api/inventario', require('./routes/inventario'));
 app.use('/api/configuracion', require('./routes/configuracion'));
 app.use('/api/reportes', require('./routes/reportes'));
+app.use('/api/exportar', require('./routes/exportar')); // reportes en Excel y PDF
 app.use('/api/usuarios', require('./routes/usuarios'));
 app.use('/api/dashboard', require('./routes/dashboard'));
 app.use('/api/devoluciones', require('./routes/devoluciones'));

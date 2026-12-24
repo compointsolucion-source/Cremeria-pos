@@ -153,7 +153,8 @@
         <span class="chip" data-estado="orden" onclick="elegirEstadoReporte('orden')">En orden<i id="cntOrden"></i></span>
       </div>
       <span class="espaciador"></span>
-      <button class="btn btn-primary" onclick="exportarReporteCSV()">⬇️ Exportar CSV</button>
+      <button class="btn btn-primary" onclick="exportarInventario('pdf')" title="Descargar en PDF con gráficas">📕 PDF</button>
+      <button class="btn btn-primary" onclick="exportarInventario('xlsx')" title="Descargar en Excel (lo que ves, con tus filtros)">📗 Excel</button>
       <div class="menu-mas" id="menuMas">
         <button class="btn btn-secondary" onclick="document.getElementById('menuMas').classList.toggle('abierto'); event.stopPropagation();">⋯ Más</button>
         <div class="lista">
@@ -217,6 +218,7 @@
 <script src="../js/api.js"></script>
 <script src="../js/estado-conexion.js"></script>
 <script src="../js/ui-components.js"></script>
+<script src="../js/exportar-reportes.js"></script>
 <script>
 requiereLogin();
 let filasReporteActual = [];      // todo lo que trae el servidor para el departamento elegido
@@ -395,29 +397,53 @@ function ordenarDesdeSelectMovil() {
   aplicarFiltrosReporte();
 }
 
-// ---------- Exportar ----------
+// ---------- Exportar (Excel y PDF: js/exportar-reportes.js) ----------
 // Exporta lo que se está viendo (con la búsqueda y los filtros activos).
-function exportarReporteCSV() {
+// Las columnas del Excel se llaman igual que las que lee «Importar Excel»: se puede bajar, corregir y volver a subir.
+function exportarInventario(formato) {
   const lista = filasVisibles;
   if (lista.length === 0) { mostrarToast('No hay datos para exportar', 'error'); return; }
-
-  // Si un texto empieza con = + - @ (o tabulador/enter), Excel lo toma como fórmula: se le pone un ' adelante
-  // para que se vea como texto. Los números normales (ej. -150.00) se dejan igual.
-  const sinFormula = (t) => (/^[=+\-@\t\r]/.test(t) && !/^[-+]?\d+(\.\d+)?$/.test(t) ? "'" + t : t);
-  const celda = (t) => `"${sinFormula(String(t == null ? '' : t)).replace(/"/g, '""')}"`;
-  const encabezado = 'Codigo,Descripcion,Departamento,Tipo Venta,Costo,Precio Venta,Existencia,Estado,Inv Minimo,Inv Maximo\n';
-  const filas = lista.map(p =>
-    [celda(p.codigo_barras), celda(p.nombre), celda(p.categoria_nombre), p.tipo_venta === 'unidad' ? 'Por Pieza' : 'A Granel',
-     p.precio_costo || 0, p.precio, p.existencia, { agotado: 'Agotado', bajo: 'Bajo', orden: 'En orden' }[p._estado], p.stock_minimo, p.stock_maximo].join(',')
-  ).join('\n');
-
-  const blob = new Blob(['\ufeff' + encabezado + filas], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `reporte-inventario-${_fechaLocalISO()}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
+  const n = (v) => parseFloat(v || 0) || 0;
+  const ESTADO = { agotado: 'Agotado', bajo: 'Bajo mínimo', orden: 'En orden' };
+  const costo = lista.reduce((t, p) => t + Math.max(0, n(p.existencia)) * n(p.precio_costo), 0);
+  const venta = lista.reduce((t, p) => t + Math.max(0, n(p.existencia)) * n(p.precio), 0);
+  const cuenta = (e) => lista.filter((p) => p._estado === e).length;
+  const porDepto = new Map();
+  for (const p of lista) { const k = p.categoria_nombre || 'Sin departamento'; porDepto.set(k, (porDepto.get(k) || 0) + Math.max(0, n(p.existencia)) * n(p.precio_costo)); }
+  const deptoSel = document.getElementById('filtroCategoria');
+  const filtroTxt = [deptoSel && deptoSel.value ? deptoSel.options[deptoSel.selectedIndex].text.replace('Departamento: ', '') : '',
+    estadoFiltro !== 'todos' ? ESTADO[estadoFiltro] : ''].filter(Boolean).join(' · ');
+  const hoy = _fechaLocalISO();
+  exportarReporte(formato, {
+    titulo: 'Reporte de inventario' + (filtroTxt ? ` · ${filtroTxt}` : ''),
+    periodo: `al ${fechaMxReporte(hoy)}`,
+    archivo: `reporte-inventario-${hoy}`,
+    cifras: [
+      { nombre: 'Productos', valor: lista.length, tipo: 'numero' },
+      { nombre: 'Inventario a costo', valor: costo, tipo: 'dinero', color: 'azul' },
+      { nombre: 'Inventario a precio de venta', valor: venta, tipo: 'dinero', color: 'verde' },
+      { nombre: 'Bajo mínimo / agotados', valor: `${cuenta('bajo')} / ${cuenta('agotado')}`, tipo: 'texto', color: cuenta('agotado') ? 'rojo' : undefined }
+    ],
+    graficas: [
+      { tipo: 'dona', titulo: 'Estado del inventario', etiqueta: 'Estado', nombreValor: 'Productos', datos: [
+        { nombre: 'En orden', valor: cuenta('orden') }, { nombre: 'Bajo mínimo', valor: cuenta('bajo') }, { nombre: 'Agotados', valor: cuenta('agotado') }] },
+      { tipo: 'barrasH', titulo: 'Inversión por departamento (a costo)', dinero: true, etiqueta: 'Departamento',
+        datos: [...porDepto.entries()].map(([nombre, valor]) => ({ nombre, valor })).sort((a, b) => b.valor - a.valor) }
+    ],
+    tablas: [
+      ...(cuenta('agotado') + cuenta('bajo') ? [{ titulo: 'Productos por surtir (agotados y bajo mínimo)', hoja: 'Por surtir',
+        columnas: [{ titulo: 'Código', ancho: 15 }, { titulo: 'Producto', ancho: 32 }, { titulo: 'Existencia', tipo: 'numero' }, { titulo: 'Inv. Mínimo', tipo: 'numero' }, { titulo: 'Inv. Máximo', tipo: 'numero' }, { titulo: 'Faltan para el máximo', tipo: 'numero' }, { titulo: 'Estado', ancho: 11 }],
+        filas: lista.filter((p) => p._estado !== 'orden').map((p) => [p.codigo_barras || '', p.nombre, n(p.existencia), n(p.stock_minimo), p.stock_maximo == null ? null : n(p.stock_maximo),
+          p.stock_maximo == null ? null : Math.max(0, n(p.stock_maximo) - n(p.existencia)), ESTADO[p._estado]]) }] : []),
+      { titulo: 'Inventario', hoja: 'Inventario', paginaNueva: true,
+        columnas: [{ titulo: 'Código', ancho: 14 }, { titulo: 'Producto', ancho: 30 }, { titulo: 'Departamento', ancho: 15 }, { titulo: 'Tipo de venta', ancho: 10 },
+          { titulo: 'P. Costo', tipo: 'dinero' }, { titulo: 'P. Venta', tipo: 'dinero' }, { titulo: 'Existencia', tipo: 'numero' }, { titulo: 'Inv. Mínimo', tipo: 'numero' }, { titulo: 'Inv. Máximo', tipo: 'numero' },
+          { titulo: 'Valor a costo', tipo: 'dinero' }, { titulo: 'Estado', ancho: 10 }],
+        filas: lista.map((p) => [p.codigo_barras || '', p.nombre, p.categoria_nombre || '', p.tipo_venta === 'peso' ? 'Granel' : 'Pieza', n(p.precio_costo), n(p.precio),
+          n(p.existencia), n(p.stock_minimo), p.stock_maximo == null ? null : n(p.stock_maximo), Math.max(0, n(p.existencia)) * n(p.precio_costo), ESTADO[p._estado]]),
+        total: ['TOTAL', `${lista.length} productos`, '', '', '', '', '', '', '', costo, ''] }
+    ]
+  });
 }
 
 // Convierte "$180,00" o "10,00" a un número normal (180.00 / 10.00).
@@ -539,8 +565,14 @@ async function importarExcel(evento) {
     mostrarToast('Leyendo archivo...', 'info');
     const datos = await archivo.arrayBuffer();
     const libro = XLSX.read(datos, { type: 'array' });
-    const hoja = libro.Sheets[libro.SheetNames[0]];
-    const filas = XLSX.utils.sheet_to_json(hoja, { defval: '' });
+    // Si el archivo trae renglones de título arriba (como el Excel que baja el sistema), se busca el renglón
+    // donde vienen los nombres de las columnas. Se usa la hoja «Inventario» si existe.
+    const nombreHoja = libro.SheetNames.includes('Inventario') ? 'Inventario' : libro.SheetNames[0];
+    const hoja = libro.Sheets[nombreHoja];
+    const crudo = XLSX.utils.sheet_to_json(hoja, { header: 1, defval: '' });
+    const filaTitulos = Math.max(0, crudo.slice(0, 15).findIndex((r) => r.some((c) => String(c).trim() === 'Producto')));
+    const filas = XLSX.utils.sheet_to_json(hoja, { defval: '', range: filaTitulos })
+      .filter((f) => String(f['Código'] || '').trim() !== 'TOTAL' && String(f['Producto'] || '').trim() !== '');
 
     if (filas.length === 0) { mostrarToast('El archivo no tiene filas de datos', 'error'); return; }
 

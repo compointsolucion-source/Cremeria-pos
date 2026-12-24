@@ -273,38 +273,51 @@ function corteDetalleHTML(c, { ganancia = false } = {}) {
   </div></div>`;
 }
 
-// Descarga el corte como CSV (abre en Excel).
-function descargarCorteDetalleCSV(c, { ganancia = false } = {}) {
-  // Si un texto empieza con = + - @ (o tabulador/enter), Excel lo toma como fórmula: se le pone un ' adelante
-  // para que se vea como texto. Los números normales (ej. -150.00) se dejan igual.
-  const sinFormula = (t) => (/^[=+\-@\t\r]/.test(t) && !/^[-+]?\d+(\.\d+)?$/.test(t) ? "'" + t : t);
-  const f = (v) => '"' + sinFormula(String(v === null || v === undefined ? '' : v)).replace(/"/g, '""') + '"';
+// Descarga el corte en Excel o PDF (lo arma el servidor: js/exportar-reportes.js).
+function exportarCorteDetalle(formato, c, { ganancia = false } = {}) {
   const caja = c.caja || {}, dev = (c.ventas && c.ventas.devoluciones) || 0;
   const esDia = !!(c.turno && c.turno.dia);
-  const filas = [['Concepto', 'Importe']];
-  filas.push([esDia ? 'Corte del día' : 'Turno', esDia ? c.turno.dia : c.turno.id], ['Estado', c.turno.estado], ['Cajero', c.turno.cajero],
-    ['Apertura', c.turno.fecha_apertura], ['Cierre', c.turno.fecha_cierre || '']);
-  filas.push(['', ''], ['VENTAS TOTALES', cdVentasTotales(c)]);
-  if (ganancia) filas.push(['GANANCIA', c.ventas.ganancia]);
-  filas.push(['', ''], ['DINERO EN CAJA', ''], ['Fondo de caja', caja.fondo_inicial], ['Ventas en efectivo', caja.efectivo_ventas],
-    ['Abonos en efectivo', caja.abonos_efectivo || 0], ['Recargas y servicios', caja.recargas_efectivo || 0], ['Entradas', caja.depositos], ['Salidas', caja.salidas !== undefined ? caja.salidas : caja.retiros],
-    ['Devoluciones en efectivo', caja.devoluciones_efectivo || 0], ['Total en caja', caja.saldo_efectivo]);
-  filas.push(['', ''], ['VENTAS POR FORMA DE PAGO', '']);
-  Object.entries(c.formas || {}).forEach(([k, v]) => filas.push([k, v]));
-  filas.push(['Devoluciones de ventas', -dev], ['Total', cdVentasTotales(c)], ['', ''], ['DEPARTAMENTOS', '']);
-  ((c.ventas && c.ventas.por_departamento) || []).forEach((x) => filas.push([x.nombre, x.monto]));
-  filas.push(['', ''], ['ENTRADAS DE EFECTIVO', '']);
-  (c.movimientos || []).filter((m) => m.tipo === 'ingreso').forEach((m) => filas.push([`${m.fecha} ${m.concepto || ''}`, m.monto]));
-  filas.push(['', ''], ['SALIDAS DE EFECTIVO', '']);
-  (c.movimientos || []).filter((m) => m.tipo === 'egreso' && !m.es_devolucion).forEach((m) => filas.push([`${m.fecha} ${m.concepto || ''}`, m.monto]));
-  filas.push(['', ''], ['PAGOS DE CREDITOS', '']);
-  (c.pagos_creditos || []).forEach((p) => filas.push([`${p.cliente} (${p.metodo})`, p.monto]));
-  filas.push(['', ''], ['CLIENTES CON MAS VENTAS', '']);
-  (c.clientes_top || []).forEach((x) => filas.push([`${x.nombre} (${x.ventas})`, x.monto]));
-  if (c.declaracion) filas.push(['', ''], ['DECLARACION', ''], ['Total declarado', c.declaracion.total_declarado], ['Total esperado', c.declaracion.total_esperado], ['Diferencia', c.declaracion.diferencia]);
-  const csv = '﻿' + filas.map((r) => r.map(f).join(',')).join('\r\n');
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  a.download = esDia ? `corte-dia-${c.turno.dia}.csv` : `corte-turno-${c.turno.id}.csv`;
-  document.body.appendChild(a); a.click(); a.remove();
+  const n = (v) => Number(v || 0);
+  const salidas = caja.salidas !== undefined ? caja.salidas : caja.retiros;
+  const deptos = (c.ventas && c.ventas.por_departamento) || [];
+  const mayus = (t) => String(t || '').charAt(0).toUpperCase() + String(t || '').slice(1);
+  const formas = Object.entries(c.formas || {}).map(([k, v]) => [mayus(k), v]);
+  const movs = c.movimientos || [];
+  const cifras = [
+    { nombre: 'Ventas totales', valor: cdVentasTotales(c), tipo: 'dinero', color: 'azul' },
+    { nombre: c.turno.estado === 'cerrado' ? 'Total en caja' : 'Debe haber en caja', valor: n(caja.saldo_efectivo), tipo: 'dinero' }
+  ];
+  if (ganancia) cifras.push({ nombre: 'Ganancia', valor: n(c.ventas.ganancia), tipo: 'dinero', color: 'verde' });
+  if (c.declaracion) cifras.push({ nombre: n(c.declaracion.diferencia) < 0 ? 'Faltante' : 'Diferencia', valor: n(c.declaracion.diferencia), tipo: 'dinero', color: n(c.declaracion.diferencia) < 0 ? 'rojo' : 'verde' });
+  const titulo = esDia ? 'Corte del día' : `Corte de caja · turno ${c.turno.id}`;
+  exportarReporte(formato, {
+    titulo,
+    periodo: esDia ? fechaMxReporte(c.turno.dia) : [c.turno.cajero, c.turno.estado === 'cerrado' ? 'cerrado' : 'abierto'].filter(Boolean).join(' · '),
+    archivo: esDia ? `corte-dia-${c.turno.dia}` : `corte-turno-${c.turno.id}`,
+    cifras,
+    graficas: [
+      { tipo: 'dona', titulo: 'Ventas por forma de pago', dinero: true, etiqueta: 'Forma de pago', datos: formas.map(([k, v]) => ({ nombre: k, valor: n(v) })) },
+      { tipo: 'barrasH', titulo: 'Ventas por departamento', dinero: true, etiqueta: 'Departamento', color: 'verde', datos: deptos.map((x) => ({ nombre: x.nombre, valor: n(x.monto) })) }
+    ],
+    tablas: [
+      { titulo: 'Datos del corte', columnas: [{ titulo: 'Dato', ancho: 18 }, { titulo: 'Valor', ancho: 26 }], filas: [
+        [esDia ? 'Día' : 'Turno', esDia ? fechaMxReporte(c.turno.dia) : String(c.turno.id)], ['Estado', c.turno.estado || ''], ['Cajero', c.turno.cajero || ''],
+        ['Apertura', c.turno.fecha_apertura ? new Date(c.turno.fecha_apertura).toLocaleString('es-MX') : ''],
+        ['Cierre', c.turno.fecha_cierre ? new Date(c.turno.fecha_cierre).toLocaleString('es-MX') : '—']] },
+      { titulo: 'Dinero en caja', columnas: [{ titulo: 'Concepto', ancho: 30 }, { titulo: 'Importe', tipo: 'dinero' }], filas: [
+        ['Fondo de caja', n(caja.fondo_inicial)], ['+ Ventas en efectivo', n(caja.efectivo_ventas)], ['+ Abonos en efectivo', n(caja.abonos_efectivo)],
+        ['+ Recargas y servicios', n(caja.recargas_efectivo)], ['+ Entradas', n(caja.depositos)], ['- Salidas', -n(salidas)],
+        ['- Devoluciones en efectivo', -n(caja.devoluciones_efectivo)]], total: ['TOTAL EN CAJA', n(caja.saldo_efectivo)] },
+      { titulo: 'Ventas por forma de pago', columnas: [{ titulo: 'Forma de pago', ancho: 30 }, { titulo: 'Importe', tipo: 'dinero' }],
+        filas: [...formas.map(([k, v]) => [k, n(v)]), ['Devoluciones de ventas', -n(dev)]], total: ['TOTAL', cdVentasTotales(c)] },
+      ...(c.declaracion ? [{ titulo: 'Declaración del cajero', columnas: [{ titulo: 'Concepto', ancho: 30 }, { titulo: 'Importe', tipo: 'dinero' }], filas: [
+        ['Total declarado', n(c.declaracion.total_declarado)], ['Total esperado', n(c.declaracion.total_esperado)], ['Diferencia', n(c.declaracion.diferencia)]] }] : []),
+      { titulo: 'Movimientos de efectivo', hoja: 'Movimientos', columnas: [{ titulo: 'Hora', ancho: 12 }, { titulo: 'Tipo', ancho: 10 }, { titulo: 'Concepto', ancho: 34 }, { titulo: 'Importe', tipo: 'dinero' }],
+        filas: movs.filter((m) => m.tipo === 'ingreso' || (m.tipo === 'egreso' && !m.es_devolucion)).map((m) => [m.fecha || '', m.tipo === 'ingreso' ? 'Entrada' : 'Salida', m.concepto || '', m.tipo === 'ingreso' ? n(m.monto) : -n(m.monto)]) },
+      ...((c.pagos_creditos || []).length ? [{ titulo: 'Pagos de créditos', hoja: 'Pagos de créditos', columnas: [{ titulo: 'Cliente', ancho: 26 }, { titulo: 'Forma de pago', ancho: 14 }, { titulo: 'Cajero', ancho: 14 }, { titulo: 'Importe', tipo: 'dinero' }],
+        filas: c.pagos_creditos.map((p) => [p.cliente, p.metodo, p.cajero || '', n(p.monto)]), total: true }] : []),
+      ...((c.clientes_top || []).length ? [{ titulo: 'Clientes con más ventas', hoja: 'Clientes', columnas: [{ titulo: 'Cliente', ancho: 26 }, { titulo: 'Ventas', tipo: 'numero' }, { titulo: 'Importe', tipo: 'dinero' }],
+        filas: c.clientes_top.map((x) => [x.nombre, x.ventas, n(x.monto)]), total: true }] : [])
+    ]
+  });
 }

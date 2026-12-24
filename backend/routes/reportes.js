@@ -165,6 +165,31 @@ router.get('/ventas/exportar-csv', verificarToken, requierePermiso('REPORTES_VER
 });
 
 // Reporte de Compras: gasto por proveedor y evolución de costo por producto
+// Lista de tickets cobrados del rango (para el Excel/PDF de ventas): folio, fecha, forma de pago, cajero, cliente.
+router.get('/ventas/tickets', verificarToken, requierePermiso('REPORTES_VER'), async (req, res) => {
+  try {
+    const rango = await rangoOResponder(req, res);
+    if (!rango) return;
+    const r = await pool.query(
+      `SELECT t.folio, t.fecha_pago, t.metodo_pago, t.total, COALESCE(t.descuento_monto, 0) AS descuento,
+              u.nombre AS cajero, c.nombre AS cliente
+         FROM tickets t
+         LEFT JOIN usuarios u ON u.id = t.cajero_usuario_id
+         LEFT JOIN clientes c ON c.id = t.cliente_id
+        WHERE t.estado = 'pagado' AND t.sucursal_id = $1 AND t.fecha_pago BETWEEN $2 AND $3
+        ORDER BY t.fecha_pago ASC
+        LIMIT 20000`,
+      [req.sucursalId, rango.desde, rango.hasta]
+    );
+    // La fecha va como hora de reloj de México (sin zona) para que el archivo la muestre tal cual.
+    const local = new Intl.DateTimeFormat('sv-SE', { timeZone: TZ_NEGOCIO, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+    res.json(r.rows.map((t) => ({ ...t, fecha_local: t.fecha_pago ? local.format(new Date(t.fecha_pago)).replace(' ', 'T') : null })));
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Error al obtener los tickets' });
+  }
+});
+
 router.get('/compras', verificarToken, requierePermiso('REPORTES_VER'), async (req, res) => {
   try {
     const rango = await rangoOResponder(req, res);

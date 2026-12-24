@@ -99,7 +99,10 @@
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
       </button>
       <h1>📈 Reportes</h1></div>
-    <button class="btn btn-secondary" id="btnCsv" onclick="exportarCSV()" title="Exportar a Excel (CSV)">⬇️&nbsp;<span class="tx-l">Exportar&nbsp;</span>CSV</button>
+    <div style="display:flex; gap:6px;">
+      <button class="btn btn-secondary" id="btnExcel" onclick="exportarReporteActual('xlsx')" title="Descargar este reporte en Excel">📗&nbsp;Excel</button>
+      <button class="btn btn-secondary" id="btnPdf" onclick="exportarReporteActual('pdf')" title="Descargar este reporte en PDF con gráficas">📕&nbsp;PDF</button>
+    </div>
   </div>
 
   <div class="contenido">
@@ -128,6 +131,7 @@
 <script src="../js/api.js"></script>
 <script src="../js/estado-conexion.js"></script>
 <script src="../js/ui-components.js"></script>
+<script src="../js/exportar-reportes.js"></script>
 <script>
 requiereLogin();
 
@@ -147,6 +151,7 @@ let tabReporteActual = 'ventas';
 let rapido = 'hoy';          // preset activo; null = rango a mano
 let pedido = 0;              // para ignorar respuestas viejas
 let datosPerdidas = null;
+let datosReporte = null;     // lo último que se mostró (para Excel/PDF)
 
 function formatearFechaInput(fecha) {
   // Fecha LOCAL (con toISOString de noche se adelantaba un día)
@@ -216,7 +221,6 @@ function cambiarTabReporte(tab) {
   ['Ventas', 'Compras', 'Clientes', 'Perdidas'].forEach((nombre) => {
     document.getElementById('tab' + nombre).classList.toggle('activa', nombre.toLowerCase() === tab);
   });
-  document.getElementById('btnCsv').classList.toggle('oculto', tab !== 'ventas');
   document.getElementById('cuerpo').innerHTML = '<div class="vacio">Cargando…</div>';
   cargarReporte();
 }
@@ -224,9 +228,11 @@ function cambiarTabReporte(tab) {
 async function cargarReporte() {
   const mio = ++pedido;
   const tab = tabReporteActual;
+  datosReporte = null; // mientras carga no se baja el reporte anterior
   try {
     const data = await apiFetch(`/reportes/${tab}${construirQueryFechas()}`);
     if (mio !== pedido) return;
+    datosReporte = { tab, data };
     if (tab === 'ventas') renderResumen(data);
     else if (tab === 'compras') renderCompras(data);
     else if (tab === 'clientes') renderClientes(data);
@@ -370,25 +376,133 @@ function renderClientes(data) {
     <p class="nota">Nota: "más frecuentes" solo cuenta compras pagadas como Fiado — no hay forma de identificar al cliente en ventas de contado, ya que esas no piden asociar un cliente.</p>`;
 }
 
-// ---------- Exportar ----------
-async function exportarCSV() {
+// ---------- Exportar (Excel y PDF) ----------
+// Arma la descripción del reporte que se está viendo; el servidor hace el archivo (js/exportar-reportes.js).
+const num = (v) => parseFloat(v || 0) || 0;
+function rangoActual() {
+  return { desde: document.getElementById('fechaDesde').value, hasta: document.getElementById('fechaHasta').value };
+}
+async function exportarReporteActual(formato) {
+  if (!datosReporte) { mostrarToast('Espera a que cargue el reporte', 'error'); return; }
+  const { tab, data } = datosReporte;
+  const { desde, hasta } = rangoActual();
+  const base = { periodo: periodoReporte(desde, hasta) };
+  let d;
   try {
-    const token = getToken();
-    const respuesta = await fetch(`${API_URL}/reportes/ventas/exportar-csv${construirQueryFechas()}`, {
-      headers: { Authorization: `Bearer ${token}` }
-    });
-    if (!respuesta.ok) throw new Error('No se pudo generar el archivo CSV');
-    const blob = await respuesta.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `ventas-${formatearFechaInput(new Date())}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-    mostrarToast('CSV descargado', 'exito');
-  } catch (err) {
-    mostrarToast(err.message, 'error');
+    if (tab === 'ventas') d = await descripcionVentas(data, base, desde, hasta);
+    else if (tab === 'compras') d = descripcionCompras(data, base);
+    else if (tab === 'clientes') d = descripcionClientes(data, base);
+    else d = descripcionPerdidas(data, base);
+  } catch (err) { mostrarToast(err.message, 'error'); return; }
+  d.archivo = archivoReporte(d.archivo, desde, hasta);
+  exportarReporte(formato, d);
+}
+
+async function descripcionVentas(data, base, desde, hasta) {
+  const total = num(data.total_general.total), tickets = parseInt(data.total_general.num_tickets, 10) || 0;
+  const lista = await apiFetch(`/reportes/ventas/tickets${construirQueryFechas()}`);
+  // Ventas por día (o por mes si son muchos días)
+  const porClave = new Map();
+  const muchosDias = desde && hasta && (new Date(hasta) - new Date(desde)) / 86400000 > 62;
+  for (const t of lista) {
+    const dia = String(t.fecha_local || '').slice(0, muchosDias ? 7 : 10);
+    if (!dia) continue;
+    porClave.set(dia, (porClave.get(dia) || 0) + num(t.total));
   }
+  const serie = [...porClave.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([k, v]) => ({
+    nombre: muchosDias ? `${MESES_CORTOS[Number(k.slice(5, 7)) - 1]} ${k.slice(2, 4)}` : `${k.slice(8, 10)}/${k.slice(5, 7)}`, valor: v
+  }));
+  const g = data.ganancia_estimada || {};
+  return {
+    titulo: 'Reporte de ventas', archivo: 'reporte-ventas', ...base,
+    cifras: [
+      { nombre: 'Total vendido', valor: total, tipo: 'dinero', color: 'azul' },
+      { nombre: 'Tickets cobrados', valor: tickets, tipo: 'numero' },
+      { nombre: 'Ticket promedio', valor: tickets ? total / tickets : 0, tipo: 'dinero' },
+      { nombre: 'Ganancia estimada', valor: num(g.ganancia), tipo: 'dinero', color: 'verde' }
+    ],
+    graficas: [
+      ...(serie.length > 1 ? [{ tipo: 'barras', titulo: muchosDias ? 'Ventas por mes' : 'Ventas por día', dinero: true, etiqueta: muchosDias ? 'Mes' : 'Día', datos: serie }] : []),
+      { tipo: 'dona', titulo: 'Formas de pago', dinero: true, etiqueta: 'Forma de pago', datos: data.por_metodo_pago.map((m) => ({ nombre: NOMBRE_PAGO[m.metodo_pago] || m.metodo_pago || 'Sin especificar', valor: num(m.total) })) },
+      { tipo: 'barrasH', titulo: 'Productos más vendidos', dinero: true, etiqueta: 'Producto', datos: data.top_productos.slice(0, 10).map((p) => ({ nombre: p.nombre_producto, valor: num(p.monto_total) })) },
+      { tipo: 'barrasH', titulo: 'Ventas por departamento', dinero: true, etiqueta: 'Departamento', color: 'verde', datos: data.por_categoria.map((c) => ({ nombre: c.categoria || 'Sin departamento', valor: num(c.total) })) },
+      { tipo: 'barrasH', titulo: 'Ventas por empleado', dinero: true, etiqueta: 'Empleado', color: 'naranja', datos: data.por_empleado.map((e) => ({ nombre: e.empleado || 'Sin nombre', valor: num(e.total) })) }
+    ],
+    tablas: [
+      { titulo: 'Ventas por empleado', columnas: [{ titulo: 'Empleado' }, { titulo: 'Tickets', tipo: 'numero' }, { titulo: 'Total', tipo: 'dinero' }],
+        filas: data.por_empleado.map((e) => [e.empleado || 'Sin nombre', parseInt(e.num_tickets, 10) || 0, num(e.total)]), total: true },
+      { titulo: 'Productos más vendidos', hoja: 'Productos', columnas: [{ titulo: 'Producto', ancho: 30 }, { titulo: 'Cantidad', tipo: 'numero' }, { titulo: 'Unidad', ancho: 8 }, { titulo: 'Importe', tipo: 'dinero' }],
+        filas: data.top_productos.map((p) => [p.nombre_producto, num(p.cantidad_total), unidadVendida(p), num(p.monto_total)]), total: ['TOTAL', '', '', data.top_productos.reduce((s, p) => s + num(p.monto_total), 0)] },
+      { titulo: 'Detalle de tickets', hoja: 'Tickets', paginaNueva: true,
+        columnas: [{ titulo: 'Folio', ancho: 10 }, { titulo: 'Fecha y hora', tipo: 'fecha' }, { titulo: 'Forma de pago', ancho: 13 }, { titulo: 'Cajero', ancho: 15 }, { titulo: 'Cliente', ancho: 15 }, { titulo: 'Descuento', tipo: 'dinero' }, { titulo: 'Total', tipo: 'dinero' }],
+        filas: lista.map((t) => [t.folio, t.fecha_local, NOMBRE_PAGO[t.metodo_pago] || t.metodo_pago || '', t.cajero || '', t.cliente || '', num(t.descuento), num(t.total)]), total: true }
+    ]
+  };
+}
+
+function descripcionCompras(data, base) {
+  const tg = data.total_general;
+  return {
+    titulo: 'Reporte de compras', archivo: 'reporte-compras', ...base,
+    cifras: [
+      { nombre: 'Total comprado', valor: num(tg.total), tipo: 'dinero', color: 'azul' },
+      { nombre: 'Compras registradas', valor: parseInt(tg.num_compras, 10) || 0, tipo: 'numero' },
+      { nombre: 'Proveedores', valor: data.por_proveedor.length, tipo: 'numero' }
+    ],
+    graficas: [{ tipo: 'barrasH', titulo: 'Gasto por proveedor', dinero: true, etiqueta: 'Proveedor', datos: data.por_proveedor.map((p) => ({ nombre: p.proveedor || 'Sin proveedor', valor: num(p.total) })) }],
+    tablas: [
+      { titulo: 'Compras por proveedor', columnas: [{ titulo: 'Proveedor', ancho: 28 }, { titulo: 'Compras', tipo: 'numero' }, { titulo: 'Total', tipo: 'dinero' }],
+        filas: data.por_proveedor.map((p) => [p.proveedor || 'Sin proveedor', parseInt(p.num_compras, 10) || 0, num(p.total)]), total: true },
+      { titulo: 'Cambio de costo (primera vs. última compra)', hoja: 'Cambio de costo',
+        columnas: [{ titulo: 'Producto', ancho: 30 }, { titulo: 'Costo inicial', tipo: 'dinero' }, { titulo: 'Costo reciente', tipo: 'dinero' }, { titulo: 'Cambio', tipo: 'porc' }],
+        filas: data.evolucion_costo.map((e) => { const a = num(e.costo_inicial), b = num(e.costo_reciente); return [e.nombre, a, b, a > 0 ? (b - a) / a : null]; }) }
+    ]
+  };
+}
+
+function descripcionClientes(data, base) {
+  return {
+    titulo: 'Reporte de clientes', archivo: 'reporte-clientes', ...base,
+    cifras: [
+      { nombre: 'Deuda activa total', valor: num(data.deuda_activa_total), tipo: 'dinero', color: 'rojo' },
+      { nombre: 'Abonos recibidos', valor: num(data.abonos_rango.total), tipo: 'dinero', color: 'verde' }
+    ],
+    graficas: [{ tipo: 'barrasH', titulo: 'Clientes con mayor deuda', dinero: true, etiqueta: 'Cliente', color: 'rojo', datos: data.mayor_deuda.slice(0, 10).map((c) => ({ nombre: c.nombre, valor: num(c.saldo_actual) })) }],
+    tablas: [
+      { titulo: 'Clientes con deuda', hoja: 'Deudas', columnas: [{ titulo: 'Cliente', ancho: 30 }, { titulo: 'Debe', tipo: 'dinero' }, { titulo: 'Límite de crédito', tipo: 'dinero' }, { titulo: 'Uso del límite', tipo: 'porc' }],
+        filas: data.mayor_deuda.map((c) => { const s = num(c.saldo_actual), l = num(c.limite_credito); return [c.nombre, s, l || null, l > 0 ? s / l : null]; }), total: ['TOTAL', data.mayor_deuda.reduce((t, c) => t + num(c.saldo_actual), 0), '', ''] },
+      { titulo: 'Clientes más frecuentes (fiado)', hoja: 'Frecuentes', columnas: [{ titulo: 'Cliente', ancho: 30 }, { titulo: 'Tickets', tipo: 'numero' }, { titulo: 'Total comprado', tipo: 'dinero' }],
+        filas: data.mas_frecuentes.map((c) => [c.nombre, parseInt(c.num_tickets, 10) || 0, num(c.total_comprado)]), total: true }
+    ]
+  };
+}
+
+function descripcionPerdidas(data, base) {
+  const r = data.resumen, gran = data.granularidad;
+  return {
+    titulo: 'Reporte de pérdidas y cancelaciones', archivo: 'reporte-perdidas', ...base,
+    cifras: [
+      { nombre: 'Total perdido', valor: r.total_perdido, tipo: 'dinero', color: 'rojo' },
+      { nombre: `Tickets cancelados (${r.cancelaciones})`, valor: r.monto_cancelado, tipo: 'dinero' },
+      { nombre: `Devoluciones (${r.devoluciones})`, valor: r.monto_devuelto, tipo: 'dinero' },
+      { nombre: 'Pérdida sobre lo vendido', valor: `${r.porcentaje_sobre_ventas.toFixed(1)}%`, tipo: 'texto' }
+    ],
+    graficas: [
+      ...(data.serie.length > 1 ? [{ tipo: 'barras', titulo: 'Dinero perdido por periodo', dinero: true, etiqueta: 'Periodo', datos: data.serie.map((f) => ({ nombre: etiquetaPeriodo(f.clave, gran), valor: f.monto_cancelado + f.monto_devuelto })) }] : []),
+      { tipo: 'barrasH', titulo: 'Motivos que más cuestan', dinero: true, etiqueta: 'Motivo', color: 'naranja', datos: data.motivos.map((m) => ({ nombre: m.motivo || 'Sin motivo', valor: m.monto })) },
+      { tipo: 'barrasH', titulo: 'Dinero perdido por empleado', dinero: true, etiqueta: 'Empleado', color: 'rojo', datos: data.por_usuario.map((u) => ({ nombre: u.usuario || 'Sin nombre', valor: u.monto })) }
+    ],
+    tablas: [
+      { titulo: 'Motivos', columnas: [{ titulo: 'Motivo', ancho: 26 }, { titulo: 'Cancelaciones', tipo: 'numero' }, { titulo: 'Devoluciones', tipo: 'numero' }, { titulo: 'Monto', tipo: 'dinero' }],
+        filas: data.motivos.map((m) => [m.motivo || 'Sin motivo', m.cancelaciones, m.devoluciones, m.monto]), total: true },
+      { titulo: 'Por empleado', columnas: [{ titulo: 'Empleado', ancho: 26 }, { titulo: 'Cancelaciones', tipo: 'numero' }, { titulo: 'Devoluciones', tipo: 'numero' }, { titulo: 'Monto', tipo: 'dinero' }],
+        filas: data.por_usuario.map((u) => [u.usuario || 'Sin nombre', u.cancelaciones, u.devoluciones, u.monto]), total: true },
+      { titulo: 'Productos de tickets cancelados', hoja: 'Productos', columnas: [{ titulo: 'Producto', ancho: 30 }, { titulo: 'Cantidad', tipo: 'numero' }, { titulo: 'Monto', tipo: 'dinero' }],
+        filas: data.top_productos.map((p) => [p.nombre_producto, num(p.cantidad), num(p.monto)]), total: true },
+      { titulo: 'Últimas cancelaciones', hoja: 'Cancelaciones', columnas: [{ titulo: 'Folio', ancho: 10 }, { titulo: 'Fecha y hora', tipo: 'fecha' }, { titulo: 'Usuario', ancho: 15 }, { titulo: 'Motivo', ancho: 24 }, { titulo: 'Total', tipo: 'dinero' }],
+        filas: data.ultimas_cancelaciones.map((c) => [c.folio, c.fecha, c.usuario || '', c.motivo || '', num(c.total)]), total: true }
+    ]
+  };
 }
 
 // ============ Pérdidas y cancelaciones ============
